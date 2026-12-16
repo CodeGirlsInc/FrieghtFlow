@@ -53,7 +53,7 @@ const throttlerErrorMessage = (context: ExecutionContext): string => {
       isGlobal: true,
       validationSchema: appConfigValidationSchema,
       validationOptions: {
-        allowUnknown: false,
+        allowUnknown: true,
         abortEarly: false,
       },
     }),
