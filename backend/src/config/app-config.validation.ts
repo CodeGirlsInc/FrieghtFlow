@@ -95,7 +95,13 @@ export const appConfigValidationSchema = Joi.object({
   ALLOW_TEST_SIGNING: Joi.boolean()
     .truthy('true')
     .falsy('false')
-    .default(false),
+    .default(false)
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.valid(false).messages({
+        'any.only': 'ALLOW_TEST_SIGNING cannot be enabled in production',
+      }),
+    }),
 }).custom((value, helpers) => {
   if (value.JWT_SECRET && value.JWT_REFRESH_SECRET && value.JWT_SECRET === value.JWT_REFRESH_SECRET) {
     return helpers.message({
