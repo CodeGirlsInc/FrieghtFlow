@@ -3,6 +3,8 @@ use soroban_sdk::{
     Address, BytesN, String,
 };
 
+extern crate std;
+
 use super::setup;
 use crate::errors::DocumentError;
 use crate::types::HashAlgorithm;
@@ -27,6 +29,20 @@ fn test_double_verify_fails() {
     ctx.client.verify_document(&ctx.admin, &id);
     let result = ctx.client.try_verify_document(&ctx.admin, &id);
     assert_eq!(result, Err(Ok(DocumentError::AlreadyVerified)));
+}
+
+#[test]
+fn test_verify_superseded_document_fails() {
+    let ctx = setup();
+    let (old_id, _) = ctx.register(&ctx.shipper, ctx.shipment_id);
+    let (new_id, _) = ctx.register(&ctx.shipper, ctx.shipment_id);
+
+    ctx.client
+        .supersede_document(&ctx.shipper, &old_id, &new_id);
+
+    let result = ctx.client.try_verify_document(&ctx.admin, &old_id);
+    assert_eq!(result, Err(Ok(DocumentError::Superseded)));
+    assert!(!ctx.client.get_document(&old_id).is_verified);
 }
 
 #[test]

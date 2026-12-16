@@ -3,7 +3,7 @@
 use soroban_sdk::{Address, BytesN, Env, String};
 
 use crate::errors::DocumentError;
-use crate::types::HashAlgorithm;
+use crate::types::{DataKey, HashAlgorithm};
 use crate::{events, storage};
 
 /// Maximum byte length for the `reason` parameter in `flag_document`.
@@ -25,6 +25,15 @@ pub fn verify(env: &Env, verifier: Address, doc_id: u64) -> Result<(), DocumentE
     storage::require_not_paused(env)?;
 
     let mut doc = storage::load(env, doc_id)?;
+
+    // A document its uploader superseded was withdrawn; don't validate it.
+    if env
+        .storage()
+        .persistent()
+        .has(&DataKey::SupersededBy(doc_id))
+    {
+        return Err(DocumentError::Superseded);
+    }
 
     if doc.is_verified {
         return Err(DocumentError::AlreadyVerified);

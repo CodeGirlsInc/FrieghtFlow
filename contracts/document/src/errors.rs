@@ -43,4 +43,8 @@ pub enum DocumentError {
     /// The shipment exists but its status is `Cancelled`; documents cannot be
     /// attached to a job that has been called off.
     ShipmentCancelled = 15,
+    /// `verify_document` was called on a document that a newer document has
+    /// superseded via `supersede_document`. The uploader withdrew it, so it
+    /// must not be marked as verified.
+    Superseded = 16,
 }
