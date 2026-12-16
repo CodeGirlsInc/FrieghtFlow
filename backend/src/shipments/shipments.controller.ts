@@ -28,6 +28,7 @@ import { BatchCreateResultDto } from './dto/batch-create-result.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { VerifiedEmailGuard } from '../auth/guards/verified-email.guard';
 import { UserRole } from '../common/enums/role.enum';
 import { ShipmentStatus } from '../common/enums/shipment-status.enum';
 import { User } from '../users/entities/user.entity';
@@ -76,7 +77,7 @@ export class ShipmentsController {
 
   @Post()
   @Throttle({ shipmentCreate: { limit: 10, ttl: 60_000 } })
-  @UseGuards(RolesGuard)
+  @UseGuards(RolesGuard, VerifiedEmailGuard)
   @Roles(UserRole.SHIPPER, UserRole.ADMIN)
   @ApiOperation({
     summary: 'Create a new shipment (Shippers only)',
