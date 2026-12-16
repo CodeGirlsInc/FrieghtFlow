@@ -12,7 +12,8 @@
  */
 
 /** Default platform rate: 1.5 % of the shipment price. */
-export const DEFAULT_INSURANCE_RATE = 0.015;
+export const DEFAULT_INSURANCE_RATE =
+  Number(process.env.INSURANCE_PREMIUM_RATE) || 0.015;
 
 /**
  * Returns the insurance premium rounded to 2 decimal places, or null when
