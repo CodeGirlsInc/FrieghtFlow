@@ -67,6 +67,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.login(req.user);
+    if ('status' in result) return result;
     this.setAuthCookie(res, result.accessToken);
     return result;
   }
@@ -95,9 +96,10 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Logged out successfully' })
   async logout(
     @CurrentUser() user: User,
+    @Body('refreshToken') refreshToken: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await this.authService.logout(user.id);
+    await this.authService.logout(user.id, refreshToken);
     res.clearCookie('auth_token');
     return { message: 'Logged out successfully' };
   }
