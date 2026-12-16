@@ -53,7 +53,7 @@ async function bootstrap() {
               : Number(rawTrustProxy);
 
     if (trustProxy) {
-      app.set('trust proxy', trustProxy);
+      app.getHttpAdapter().getInstance().set('trust proxy', trustProxy);
       logger.log(`🔀 trust proxy enabled (${String(trustProxy)})`);
     }
 
