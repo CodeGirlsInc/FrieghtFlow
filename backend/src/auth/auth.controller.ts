@@ -29,6 +29,7 @@ import { RefreshDto } from './dto/refresh.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { LocalAuthGuard } from './guards/local-auth.guard';
+import { ConfigService } from '@nestjs/config';
 import { Public } from './decorators/public.decorator';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
@@ -37,7 +38,10 @@ import { User } from '../users/entities/user.entity';
 @Controller('auth')
 @Throttle({ auth: { limit: 10, ttl: 60_000 } })
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @Public()
   @Post('register')
@@ -186,7 +190,7 @@ export class AuthController {
   private setAuthCookie(res: Response, accessToken: string): void {
     res.cookie('auth_token', accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: this.configService.get<string>('NODE_ENV') === 'production',
       sameSite: 'lax',
       maxAge: 15 * 60 * 1000, // 15 minutes
     });
