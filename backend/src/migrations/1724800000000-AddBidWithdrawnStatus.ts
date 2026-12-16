@@ -5,7 +5,7 @@ export class AddBidWithdrawnStatus1724800000000 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
-      `ALTER TYPE "bids_status_enum" ADD VALUE IF NOT EXISTS 'WITHDRAWN'`,
+      `ALTER TYPE "public"."bid_status_enum" ADD VALUE IF NOT EXISTS 'WITHDRAWN'`,
     );
   }
 
