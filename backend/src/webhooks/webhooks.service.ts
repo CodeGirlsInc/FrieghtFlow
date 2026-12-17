@@ -13,6 +13,7 @@ import { Repository } from 'typeorm';
 import { ShipmentEvent } from '../shipments/events/shipment.events';
 import { CreateWebhookDto } from './dto/create-webhook.dto';
 import { Webhook } from './entities/webhook.entity';
+import { assertPublicHttpsUrl } from './webhook-url.guard';
 
 type WebhookPayload = {
   event: 'shipment.status_changed';
@@ -76,6 +77,7 @@ export class WebhooksService {
   }
 
   async create(userId: string, dto: CreateWebhookDto): Promise<Webhook> {
+    await assertPublicHttpsUrl(dto.url);
     return this.withUserCreateLock(userId, () =>
       this.createWithinLimit(userId, dto),
     );
@@ -195,10 +197,15 @@ export class WebhooksService {
   }
 
   async findAllForUser(userId: string): Promise<Webhook[]> {
-    return this.webhookRepo.find({
+    const webhooks = await this.webhookRepo.find({
       where: { userId },
       order: { createdAt: 'DESC' },
     });
+    // The signing secret is only returned once, on creation.
+    return webhooks.map((webhook) => ({
+      ...webhook,
+      secret: `****${webhook.secret.slice(-4)}`,
+    }));
   }
 
   async remove(userId: string, webhookId: string): Promise<void> {
@@ -303,7 +310,9 @@ export class WebhooksService {
     timestamp: string,
     signature: string,
   ): Promise<void> {
+    await assertPublicHttpsUrl(url);
     const response = await fetch(url, {
+      redirect: 'manual',
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -314,6 +323,10 @@ export class WebhooksService {
       body: payload,
       signal: AbortSignal.timeout(5000),
     });
+
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error('Webhook delivery failed: redirects are not followed');
+    }
 
     if (!response.ok) {
       throw new Error(`Webhook delivery failed with status ${response.status}`);

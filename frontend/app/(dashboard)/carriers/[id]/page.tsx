@@ -53,7 +53,7 @@ export default function CarrierProfilePage() {
     if (!id) return;
 
     apiClient<CarrierProfile>(`/carriers/${id}/profile`)
-      .then(setCarrier)
+      .then((data) => { if (data) setCarrier(data); else setNotFound(true); })
       .catch(() => setNotFound(true))
       .finally(() => setLoading(false));
 

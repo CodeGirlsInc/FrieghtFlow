@@ -13,6 +13,8 @@
 
 pub mod shipment;
 
+use soroban_sdk::{symbol_short, BytesN, Env, Symbol};
+
 /// Ledger-extended-ttl budget (~1 year at ~5s/ledger) applied to every
 /// persistent-storage key the contracts write.
 ///
@@ -20,3 +22,47 @@ pub mod shipment;
 /// time) is a single edit in this crate rather than five parallel edits in
 /// each contract's `types.rs`.
 pub const TTL_LEDGERS: u32 = 6_307_200;
+
+/// Instance TTL is topped back up to [`INSTANCE_EXTEND_TO`] once it falls
+/// below [`INSTANCE_BUMP_THRESHOLD`].
+pub const INSTANCE_BUMP_THRESHOLD: u32 = TTL_LEDGERS / 2;
+pub const INSTANCE_EXTEND_TO: u32 = TTL_LEDGERS;
+
+/// Version of the code in this Wasm. Bump it in a release that needs `migrate`.
+pub const CONTRACT_VERSION: u32 = 1;
+
+const VERSION_KEY: Symbol = symbol_short!("version");
+
+/// Keeps the instance entry (admin, pause flag, links) from being archived.
+/// Call it from every state-changing entrypoint.
+pub fn extend_instance_ttl(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(INSTANCE_BUMP_THRESHOLD, INSTANCE_EXTEND_TO);
+}
+
+/// Swaps the contract's Wasm and emits
+/// `(subject, upgraded, contract address)`. The caller must
+/// already have checked the admin's auth.
+pub fn upgrade(env: &Env, subject: Symbol, new_wasm_hash: BytesN<32>) {
+    env.events().publish(
+        (subject, symbol_short!("upgraded"), env.current_contract_address()),
+        new_wasm_hash.clone(),
+    );
+    env.deployer().update_current_contract_wasm(new_wasm_hash);
+}
+
+/// Version recorded in storage; contracts never migrated count as `1`.
+pub fn version(env: &Env) -> u32 {
+    env.storage().instance().get(&VERSION_KEY).unwrap_or(1)
+}
+
+/// Migration hook, run once after an upgrade. Add data migrations here.
+/// Returns `false` when storage is already at [`CONTRACT_VERSION`].
+pub fn migrate(env: &Env) -> bool {
+    if env.storage().instance().has(&VERSION_KEY) && version(env) >= CONTRACT_VERSION {
+        return false;
+    }
+    env.storage().instance().set(&VERSION_KEY, &CONTRACT_VERSION);
+    true
+}

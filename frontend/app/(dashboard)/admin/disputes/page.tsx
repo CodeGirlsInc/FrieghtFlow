@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { EscrowActions } from '../../../../components/admin/EscrowActions';
 import { useAuthStore } from '../../../../stores/auth.store';
 import { adminApi } from '../../../../lib/api/admin.api';
 import { shipmentApi } from '../../../../lib/api/shipment.api';
@@ -12,7 +13,7 @@ import { ShipmentStatus, type Shipment, type ShipmentStatusHistory } from '../..
 import { Button } from '../../../../components/ui/button';
 import { Pagination } from '../../../../components/ui/pagination';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../components/ui/card';
-import { StatusTimeline } from '../../../../components/shipment/status-timeline';
+import { StatusTimeline } from '../../../../components/shipments/status-timeline';
 
 // Never throws on an unrecognised currency code — see lib/format/currency.ts.
 const fmt = (n: number, currency = 'USD') => formatMoney(n, currency);
@@ -197,6 +198,8 @@ function DisputeDetail({
                 )}
               </div>
             )}
+
+            <EscrowActions shipmentId={shipment.id} onDone={onResolved} />
 
             {/* Resolution actions */}
             <div className="flex gap-2 pt-2 border-t border-border">
