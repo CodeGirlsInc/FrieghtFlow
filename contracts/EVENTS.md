@@ -42,7 +42,7 @@ Where a transition can go two ways it is still one event, and the payload's
 | Contract     | Actions |
 |--------------|---------|
 | `shipment`   | `created`, `updated`, `accepted`, `released`, `intransit`, `delivered`, `completed`, `disputed`, `resolved`, `cancelled` |
-| `escrow`     | `funded`, `released`, `refunded`, `disputed`, `resolved` |
+| `escrow`     | `funded`, `released`, `refunded`, `disputed`, `resolved`, `treasury`, `maxfee`, `swept` |
 | `document`   | `registered`, `verified`, `flagged` |
 | `identity`   | `registered`, `revoked`, `deregistered`, `updated` |
 | `reputation` | `registered`, `submitted`, `updated` |
@@ -60,6 +60,10 @@ different carrier. Its payload is still the post-transition `Shipment`.
 the new `RatingRecord`, while `registered` and `updated` carry the affected
 user's `Reputation` aggregate. `submit_rating` emits both, because both
 changed.
+
+Escrow configuration/recovery events use purpose-specific payloads rather
+than entity snapshots: `treasury` and `maxfee` carry the configured value;
+`swept` uses the destination as its key and carries the recovered token amount.
 
 ## Testing events
 

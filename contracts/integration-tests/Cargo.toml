@@ -1,0 +1,13 @@
+[package]
+name = "integration-tests"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dev-dependencies]
+document = { path = "../document", features = ["testutils"] }
+escrow = { path = "../escrow", features = ["testutils"] }
+identity = { path = "../identity", features = ["testutils"] }
+reputation = { path = "../reputation", features = ["testutils"] }
+shipment = { path = "../shipment", features = ["testutils"] }
+soroban-sdk = { version = "22.0.0", features = ["testutils", "alloc"] }

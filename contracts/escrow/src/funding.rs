@@ -61,7 +61,7 @@ pub fn fund(
     // shipment that is not Accepted, for a carrier that is not assigned to it,
     // or for an amount that differs from its price. With no link configured
     // the old trusted/off-chain mode is preserved.
-    validate_against_shipment(env, &carrier, shipment_id, amount)?;
+    validate_against_shipment(env, &shipper, &carrier, shipment_id, amount)?;
 
     // Pull tokens from shipper into this contract.
     // transfer_from: spender=this_contract, from=shipper, to=this_contract, amount
@@ -95,6 +95,7 @@ pub fn fund(
 /// Cross-check funding inputs against the linked shipment contract (#1861).
 fn validate_against_shipment(
     env: &Env,
+    shipper: &Address,
     carrier: &Address,
     shipment_id: u64,
     amount: i128,
@@ -113,6 +114,9 @@ fn validate_against_shipment(
 
     if shipment.status != ShipmentStatus::Accepted {
         return Err(EscrowError::ShipmentNotAccepted);
+    }
+    if shipment.shipper != *shipper {
+        return Err(EscrowError::ShipperMismatch);
     }
     if shipment.carrier.as_ref() != Some(carrier) {
         return Err(EscrowError::CarrierMismatch);
