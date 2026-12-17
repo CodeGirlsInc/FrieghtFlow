@@ -62,26 +62,10 @@ export const appConfigValidationSchema = Joi.object({
     then: Joi.required(),
     otherwise: Joi.optional(),
   }),
-  IDENTITY_CONTRACT_ADDRESS: Joi.string().when('SOROBAN_ENABLED', {
-    is: true,
-    then: Joi.required(),
-    otherwise: Joi.optional(),
-  }),
-  DOCUMENT_CONTRACT_ADDRESS: Joi.string().when('SOROBAN_ENABLED', {
-    is: true,
-    then: Joi.required(),
-    otherwise: Joi.optional(),
-  }),
-  SHIPMENT_CONTRACT_ADDRESS: Joi.string().when('SOROBAN_ENABLED', {
-    is: true,
-    then: Joi.required(),
-    otherwise: Joi.optional(),
-  }),
-  REPUTATION_CONTRACT_ADDRESS: Joi.string().when('SOROBAN_ENABLED', {
-    is: true,
-    then: Joi.required(),
-    otherwise: Joi.optional(),
-  }),
+  IDENTITY_CONTRACT_ADDRESS: Joi.string().optional(), // not read by any code yet
+  DOCUMENT_CONTRACT_ADDRESS: Joi.string().optional(), // not read by any code yet
+  SHIPMENT_CONTRACT_ADDRESS: Joi.string().optional(), // not read by any code yet
+  REPUTATION_CONTRACT_ADDRESS: Joi.string().optional(), // not read by any code yet
   TOKEN_CONTRACT_ADDRESS: Joi.string().when('SOROBAN_ENABLED', {
     is: true,
     then: Joi.required(),
