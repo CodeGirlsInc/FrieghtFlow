@@ -33,11 +33,22 @@ export class NotificationsService {
     subject: string,
     html: string,
   ): Promise<void> {
-    try {
-      await this.mailerService.sendMail({ to, subject, html });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.logger.warn(`Failed to send email to ${to}: ${msg}`);
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        await this.mailerService.sendMail({ to, subject, html });
+        return;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (attempt === maxAttempts) {
+          this.logger.error(
+            `Email permanently failed after ${maxAttempts} attempts to ${to} (${subject}): ${msg}`,
+          );
+          return;
+        }
+        this.logger.warn(`Email attempt ${attempt} to ${to} failed: ${msg}`);
+        await new Promise((r) => setTimeout(r, 500 * 2 ** (attempt - 1)));
+      }
     }
   }
 
