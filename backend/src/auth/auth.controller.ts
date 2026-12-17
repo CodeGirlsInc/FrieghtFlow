@@ -54,7 +54,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.register(registerDto);
-    this.setAuthCookie(res, result.accessToken);
+    this.setAuthCookie(res, result.accessToken, result.refreshToken);
     return result;
   }
 
@@ -72,7 +72,7 @@ export class AuthController {
   ) {
     const result = await this.authService.login(req.user);
     if ('status' in result) return result;
-    this.setAuthCookie(res, result.accessToken);
+    this.setAuthCookie(res, result.accessToken, result.refreshToken);
     return result;
   }
 
@@ -89,7 +89,7 @@ export class AuthController {
       body.userId,
       body.refreshToken,
     );
-    this.setAuthCookie(res, result.accessToken);
+    this.setAuthCookie(res, result.accessToken, result.refreshToken);
     return result;
   }
 
@@ -105,6 +105,7 @@ export class AuthController {
   ) {
     await this.authService.logout(user.id, refreshToken);
     res.clearCookie('auth_token');
+    res.clearCookie('refresh_token');
     return { message: 'Logged out successfully' };
   }
 
@@ -189,7 +190,19 @@ export class AuthController {
     );
   }
 
-  private setAuthCookie(res: Response, accessToken: string): void {
+  private setAuthCookie(
+    res: Response,
+    accessToken: string,
+    refreshToken?: string,
+  ): void {
+    if (refreshToken) {
+      res.cookie('refresh_token', refreshToken, {
+        httpOnly: true,
+        secure: this.configService.get<string>('NODE_ENV') === 'production',
+        sameSite: 'strict',
+        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      });
+    }
     res.cookie('auth_token', accessToken, {
       httpOnly: true,
       secure: this.configService.get<string>('NODE_ENV') === 'production',

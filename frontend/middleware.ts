@@ -1,6 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const protectedRoutes = ["/dashboard", "/profile", "/settings"];
+const protectedRoutes = [
+  "/dashboard",
+  "/profile",
+  "/settings",
+  "/shipments",
+  "/marketplace",
+  "/carrier",
+  "/carriers",
+  "/analytics",
+  "/admin",
+  "/onboarding",
+];
 const guestRoutes = ["/login", "/register"];
 
 export async function middleware(request: NextRequest) {
