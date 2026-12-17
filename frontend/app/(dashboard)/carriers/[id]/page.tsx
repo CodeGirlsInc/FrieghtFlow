@@ -6,26 +6,7 @@ import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../components/ui/card';
 import { Button } from '../../../../components/ui/button';
 import { Skeleton } from '../../../../components/ui/skeleton';
-
-interface CarrierProfile {
-  id: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  createdAt: string;
-  completedShipments: number;
-  averageRating: number;
-  certifications: string[];
-  bio?: string;
-}
-
-interface Review {
-  id: string;
-  rating: number;
-  comment: string;
-  reviewerName: string;
-  createdAt: string;
-}
+import type { CarrierProfile, Review } from '../../../../types/carrier.types';
 
 function StarRating({ rating }: { rating: number }) {
   return (
