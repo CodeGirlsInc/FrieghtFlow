@@ -56,6 +56,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       jwtFromRequest: extractJwtFromRequest,
       ignoreExpiration: false,
       secretOrKey: configService.get<string>('JWT_SECRET') || '',
+      issuer: configService.get<string>('JWT_TOKEN_ISSUER') || 'freightflow',
+      audience: configService.get<string>('JWT_TOKEN_AUDIENCE') || 'freightflow-api',
     });
     this.userCacheTtlMs = Number(
       configService.get('JWT_USER_CACHE_TTL_MS', 15_000),
