@@ -5,6 +5,7 @@ import {
   ManyToOne,
   JoinColumn,
   CreateDateColumn,
+  Index,
 } from 'typeorm';
 import { Shipment } from './shipment.entity';
 import { User } from '../../users/entities/user.entity';
@@ -19,6 +20,7 @@ export class ShipmentStatusHistory {
   @JoinColumn({ name: 'shipment_id' })
   shipment: Shipment;
 
+  @Index('IDX_shipment_status_history_shipment_id')
   @Column({ name: 'shipment_id' })
   shipmentId: string;
 

@@ -6,10 +6,11 @@ import { useAuthStore } from '../../../stores/auth.store';
 import { shipmentApi } from '../../../lib/api/shipment.api';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/card';
 import { Button } from '../../../components/ui/button';
-import { ShipmentCard } from '../../../components/shipment/shipment-card';
+import { ShipmentCard } from '../../../components/shipments/shipment-card';
 import { ShipmentCardSkeleton, StatsCardSkeleton } from '../../../components/ui/skeleton';
 import { EmptyShipments } from '../../../components/ui/empty-state';
 import { Shipment, ShipmentStatus } from '../../../types/shipment.types';
+import OnboardingChecklist from '../../../components/dashboard/OnboardingChecklist';
 import { useVerificationResend } from '../../../hooks/useVerificationResend';
 
 interface Stats {
@@ -131,6 +132,8 @@ export default function DashboardPage() {
           </Button>
         </div>
       )}
+
+      <OnboardingChecklist />
 
       {/* Metric cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

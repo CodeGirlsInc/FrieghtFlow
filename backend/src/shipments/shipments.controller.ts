@@ -9,6 +9,7 @@ import {
   Res,
   ParseUUIDPipe,
   UseGuards,
+  NotFoundException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -28,6 +29,7 @@ import { BatchCreateResultDto } from './dto/batch-create-result.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { VerifiedEmailGuard } from '../auth/guards/verified-email.guard';
 import { UserRole } from '../common/enums/role.enum';
 import { ShipmentStatus } from '../common/enums/shipment-status.enum';
 import { User } from '../users/entities/user.entity';
@@ -76,7 +78,7 @@ export class ShipmentsController {
 
   @Post()
   @Throttle({ shipmentCreate: { limit: 10, ttl: 60_000 } })
-  @UseGuards(RolesGuard)
+  @UseGuards(RolesGuard, VerifiedEmailGuard)
   @Roles(UserRole.SHIPPER, UserRole.ADMIN)
   @ApiOperation({
     summary: 'Create a new shipment (Shippers only)',
@@ -268,6 +270,31 @@ export class ShipmentsController {
     @Body() body: CancelBody,
   ) {
     return this.shipmentsService.cancel(id, user, body.reason);
+  }
+
+  @Get(':id/dispute')
+  @ApiOperation({ summary: 'Get the dispute raised on a shipment' })
+  async getDispute(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: User,
+  ) {
+    const history = await this.shipmentsService.getHistory(id, user);
+    const raised = [...history].reverse().find((h) => h.toStatus === ShipmentStatus.DISPUTED);
+    if (!raised) throw new NotFoundException('This shipment has not been disputed');
+    const resolved = history.find(
+      (h) => h.fromStatus === ShipmentStatus.DISPUTED && h.changedAt >= raised.changedAt,
+    );
+    return {
+      id: raised.id,
+      shipmentId: id,
+      reason: raised.reason,
+      status: resolved ? 'resolved' : 'open',
+      raisedBy: raised.changedBy,
+      createdAt: raised.changedAt,
+      resolution: resolved?.toStatus ?? null,
+      resolutionNotes: resolved?.reason ?? null,
+      resolvedAt: resolved?.changedAt ?? null,
+    };
   }
 
   @Patch(':id/dispute')

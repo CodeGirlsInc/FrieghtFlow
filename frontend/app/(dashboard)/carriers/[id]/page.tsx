@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../components/ui/card';
 import { Button } from '../../../../components/ui/button';
 import { Skeleton } from '../../../../components/ui/skeleton';
+import { apiClient } from '../../../../lib/api/client';
 
 interface CarrierProfile {
   id: string;
@@ -110,18 +111,13 @@ export default function CarrierProfilePage() {
     if (!id) return;
 
     // Fetch carrier profile
-    fetch(`/api/carriers/${id}/profile`)
-      .then((res) => {
-        if (res.status === 404) { setNotFound(true); return null; }
-        return res.json();
-      })
-      .then((data) => { if (data) setCarrier(data); })
+    apiClient<CarrierProfile>(`/carriers/${id}/profile`)
+      .then((data) => { if (data) setCarrier(data); else setNotFound(true); })
       .catch(() => setNotFound(true))
       .finally(() => setLoading(false));
 
     // Fetch reviews
-    fetch(`/api/carriers/${id}/reviews`)
-      .then((res) => res.json())
+    apiClient<Review[] | { data?: Review[] }>(`/carriers/${id}/reviews`)
       .then((data) => setReviews(Array.isArray(data) ? data : data?.data ?? []))
       .catch(() => setReviews([]))
       .finally(() => setReviewsLoading(false));

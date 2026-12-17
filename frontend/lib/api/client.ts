@@ -282,3 +282,32 @@ export function getErrorMessage(err: unknown): string | null {
   }
   return null;
 }
+
+/**
+ * Fetches a non-JSON response (e.g. CSV) with the same auth and single
+ * refresh-and-retry behaviour as apiClient.
+ */
+export async function apiDownload(
+  path: string,
+  fallbackName: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const send = (token: string | null) =>
+    fetch(getApiUrl(path), {
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+
+  let response = await send(_accessToken);
+  if (response.status === 401) {
+    const newToken = await refreshAccessToken();
+    if (newToken) response = await send(newToken);
+    else hardLogout();
+  }
+  if (!response.ok) {
+    throw await response.json().catch(() => ({ message: response.statusText }));
+  }
+
+  const disposition = response.headers?.get('Content-Disposition') ?? '';
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  return { blob: await response.blob(), filename: match?.[1] ?? fallbackName };
+}

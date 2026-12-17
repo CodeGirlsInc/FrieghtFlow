@@ -47,6 +47,9 @@ export default function AdminPage() {
           <Link href="/admin/users">Manage Users</Link>
         </Button>
         <Button asChild variant="outline" size="sm">
+          <Link href="/admin/audit">Audit Log</Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
           <Link href="/admin/shipments">All Shipments</Link>
         </Button>
       </div>

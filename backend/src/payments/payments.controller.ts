@@ -20,6 +20,7 @@ import {
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { VerifiedEmailGuard } from '../auth/guards/verified-email.guard';
 import { UserRole } from '../common/enums/role.enum';
 import { User } from '../users/entities/user.entity';
 import { PaymentsService } from './payments.service';
@@ -50,7 +51,7 @@ export class PaymentsController {
   }
 
   @Post()
-  @UseGuards(RolesGuard)
+  @UseGuards(RolesGuard, VerifiedEmailGuard)
   @Roles(UserRole.SHIPPER, UserRole.ADMIN)
   @ApiOperation({
     summary:
@@ -102,6 +103,8 @@ export class PaymentsController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.SHIPPER)
   // Hidden from Swagger unless the test-signing flag is enabled.
+  // Read from process.env on purpose: decorator arguments are evaluated at
+  // import time, before ConfigService exists. Declared in the config schema.
   @ApiExcludeEndpoint(process.env.ALLOW_TEST_SIGNING !== 'true')
   @ApiOperation({
     summary: 'TEST ONLY — signs with a provided secret and submits (shipper only)',

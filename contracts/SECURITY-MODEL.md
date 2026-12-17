@@ -47,10 +47,12 @@ Threat model and pre-deployment checklist for the five Soroban contracts in
    non-parties, `shipment` refuses self-dealing, `escrow` refuses identical
    parties — the backend is not trusted to enforce these.
 4. **Pause is an incident lever, not a design default.** Pausing blocks
-   state mutation in all five contracts. Note that in `escrow` this also
-   blocks settlement of already-funded escrows: during a pause, funds are
-   frozen rather than drained. Restoring service is `unpause`, which is
-   admin-signed.
+   state mutation in all five contracts, with two exceptions: the admin can
+   still `upgrade`/`migrate`, and in `escrow` the admin-signed settlement
+   paths (release, refund, refund with fee, dispute resolution) keep working
+   so users can be made whole. New funding and `raise_dispute` stay blocked.
+   A compromised admin key is therefore not contained by pausing. Restoring
+   service is `unpause`, which is admin-signed.
 5. **Events are the audit trail.** Every state-changing entrypoint emits a
    `(subject, action, key)` event whose payload is the post-transition
    record (see [`EVENTS.md`](EVENTS.md)), so divergence between storage and
