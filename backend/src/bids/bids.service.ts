@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Not, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Bid, BidStatus } from './entities/bid.entity';
 import { Shipment } from '../shipments/entities/shipment.entity';
@@ -163,7 +163,7 @@ export class BidsService {
       throw new BadRequestException('Only pending bids can be withdrawn');
     }
 
-    bid.status = BidStatus.REJECTED;
+    bid.status = BidStatus.WITHDRAWN;
     const saved = await this.bidRepo.save(bid);
     const shipment = await this.getShipment(shipmentId);
     this.eventEmitter.emit(BID_REJECTED, new BidEvent(saved, shipment));
@@ -199,17 +199,25 @@ export class BidsService {
     await queryRunner.startTransaction();
 
     let acceptedBid: Bid;
+    let rejectedIds: string[] = [];
     try {
       await queryRunner.manager.update(
         Bid,
         { id: bid.id },
         { status: BidStatus.ACCEPTED },
       );
-      await queryRunner.manager.update(
-        Bid,
-        { shipmentId, status: BidStatus.PENDING, id: Not(bidId) },
-        { status: BidStatus.REJECTED },
-      );
+      const losing = await queryRunner.manager.find(Bid, {
+        where: { shipmentId, status: BidStatus.PENDING, id: Not(bidId) },
+        select: { id: true },
+      });
+      rejectedIds = losing.map((b) => b.id);
+      if (rejectedIds.length > 0) {
+        await queryRunner.manager.update(
+          Bid,
+          { id: In(rejectedIds) },
+          { status: BidStatus.REJECTED },
+        );
+      }
       await queryRunner.manager.update(Shipment, shipmentId, {
         carrierId: bid.carrierId,
         status: ShipmentStatus.ACCEPTED,
@@ -233,10 +241,11 @@ export class BidsService {
     // Notify: winning carrier
     this.eventEmitter.emit(BID_ACCEPTED, new BidEvent(acceptedBid, shipment));
 
-    // Notify: losing carriers — load rejected bids and emit per carrier
-    const rejectedBids = await this.bidRepo.find({
-      where: { shipmentId, status: BidStatus.REJECTED, id: Not(bidId) },
-    });
+    // Notify: only the carriers whose bids this acceptance rejected
+    const rejectedBids =
+      rejectedIds.length > 0
+        ? await this.bidRepo.find({ where: { id: In(rejectedIds) } })
+        : [];
     for (const rejected of rejectedBids) {
       this.eventEmitter.emit(BID_REJECTED, new BidEvent(rejected, shipment));
     }
