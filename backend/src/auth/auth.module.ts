@@ -12,6 +12,10 @@ import { UsersModule } from '../users/users.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TwoFactorOtp } from './entities/two-factor-otp.entity';
 import { TwoFactorService } from './two-factor.service';
+import { RefreshSession } from './entities/refresh-session.entity';
+import { RefreshSessionService } from './refresh-session.service';
+import { TwoFactorLoginService } from './two-factor-login.service';
+import { TwoFactorController } from './two-factor.controller';
 
 import { WalletLinkController } from './wallet-link.controller';
 import { WalletLinkService } from './wallet-link.service';
@@ -19,7 +23,7 @@ import { WalletLinkService } from './wallet-link.service';
 @Module({
   imports: [
     UsersModule,
-    TypeOrmModule.forFeature([TwoFactorOtp]),
+    TypeOrmModule.forFeature([TwoFactorOtp, RefreshSession]),
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -58,10 +62,12 @@ import { WalletLinkService } from './wallet-link.service';
       }),
     }),
   ],
-  controllers: [AuthController, WalletLinkController],
+  controllers: [AuthController, TwoFactorController, WalletLinkController],
   providers: [
     AuthService,
     TwoFactorService,
+    RefreshSessionService,
+    TwoFactorLoginService,
     WalletLinkService,
     JwtStrategy,
     LocalStrategy,

@@ -37,6 +37,7 @@ export interface PaginatedAdminShipments {
 }
 
 export interface QueryUsersParams {
+  search?: string;
   role?: UserRole;
   isActive?: boolean;
   page?: number;
@@ -85,7 +86,28 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
   return '?' + entries.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
 }
 
+export interface PendingCertification {
+  id: string;
+  carrierId: string;
+  documentType: string;
+  documentId: string | null;
+  issuedBy: string;
+  expiresAt: string | null;
+  notes: string | null;
+}
+
 export const adminApi = {
+  listPendingCertifications(): Promise<PendingCertification[]> {
+    return apiClient<PendingCertification[]>('/admin/certifications');
+  },
+
+  verifyCertification(id: string, isVerified: boolean, notes?: string): Promise<unknown> {
+    return apiClient(`/admin/certifications/${id}/verify`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isVerified, notes }),
+    });
+  },
+
   getStats(): Promise<PlatformStats> {
     return apiClient<PlatformStats>('/admin/stats');
   },
@@ -124,6 +146,14 @@ export const adminApi = {
    * Admins must see the amount, currency and DB vs on-chain status before
    * resolving a dispute.
    */
+  releaseEscrow(shipmentId: string, reason: string): Promise<unknown> {
+    return apiClient(`/admin/escrow/${shipmentId}/release`, { method: 'POST', body: JSON.stringify({ reason }) });
+  },
+
+  refundEscrow(shipmentId: string, reason: string): Promise<unknown> {
+    return apiClient(`/admin/escrow/${shipmentId}/refund`, { method: 'POST', body: JSON.stringify({ reason }) });
+  },
+
   reconcileEscrow(shipmentId: string): Promise<ReconcileEscrowResult> {
     return apiClient<ReconcileEscrowResult>(`/admin/escrow/${shipmentId}/reconcile`);
   },

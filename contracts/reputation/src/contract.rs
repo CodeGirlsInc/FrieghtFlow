@@ -4,7 +4,7 @@
 //! externally callable interface can be read in one place; the logic behind
 //! each one lives in [`crate::users`], [`crate::rating`] or [`crate::stats`].
 
-use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
+use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Vec};
 
 use crate::errors::ReputationError;
 use crate::outcome::Outcome;
@@ -36,6 +36,7 @@ impl ReputationContract {
         env.storage()
             .persistent()
             .set(&DataKey::RatingCounter, &0u64);
+        common::extend_instance_ttl(&env);
         Ok(())
     }
 
@@ -45,6 +46,7 @@ impl ReputationContract {
         current_admin: Address,
         new_admin: Address,
     ) -> Result<(), ReputationError> {
+        common::extend_instance_ttl(&env);
         current_admin.require_auth();
         if current_admin != storage::admin(&env)? {
             return Err(ReputationError::Unauthorized);
@@ -62,6 +64,7 @@ impl ReputationContract {
         admin: Address,
         new_contract: Address,
     ) -> Result<(), ReputationError> {
+        common::extend_instance_ttl(&env);
         authorized::set(&env, admin, new_contract)
     }
 
@@ -72,6 +75,7 @@ impl ReputationContract {
 
     /// Admin-only: pause all state-mutating entrypoints.
     pub fn pause(env: Env, admin: Address) -> Result<(), ReputationError> {
+        common::extend_instance_ttl(&env);
         admin.require_auth();
         if admin != storage::admin(&env)? {
             return Err(ReputationError::Unauthorized);
@@ -82,6 +86,7 @@ impl ReputationContract {
 
     /// Admin-only: resume state-mutating entrypoints.
     pub fn unpause(env: Env, admin: Address) -> Result<(), ReputationError> {
+        common::extend_instance_ttl(&env);
         admin.require_auth();
         if admin != storage::admin(&env)? {
             return Err(ReputationError::Unauthorized);
@@ -96,6 +101,7 @@ impl ReputationContract {
         user: Address,
         user_type: UserType,
     ) -> Result<(), ReputationError> {
+        common::extend_instance_ttl(&env);
         users::register(&env, user, user_type)
     }
 
@@ -107,6 +113,7 @@ impl ReputationContract {
         user: Address,
         user_type: UserType,
     ) -> Result<(), ReputationError> {
+        common::extend_instance_ttl(&env);
         users::update(&env, user, user_type)
     }
 
@@ -121,11 +128,13 @@ impl ReputationContract {
         rated: Address,
         score: u32,
     ) -> Result<u64, ReputationError> {
+        common::extend_instance_ttl(&env);
         rating::submit(&env, rater, shipment_id, rated, score)
     }
 
     /// Admin voids a rating. See [`rating::void`].
     pub fn void_rating(env: Env, rating_id: u64) -> Result<(), ReputationError> {
+        common::extend_instance_ttl(&env);
         rating::void(&env, rating_id)
     }
 
@@ -142,6 +151,7 @@ impl ReputationContract {
         user: Address,
         outcome: Outcome,
     ) -> Result<(), ReputationError> {
+        common::extend_instance_ttl(&env);
         stats::update(&env, caller, user, outcome)
     }
 
@@ -185,5 +195,34 @@ impl ReputationContract {
             .persistent()
             .get(&DataKey::RatingCounter)
             .unwrap_or(0)
+    }
+
+    /// Admin-only: replace this contract's Wasm, keeping its address and storage.
+    /// Allowed while paused so a fix can ship during an incident.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), ReputationError> {
+        env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::Admin)
+            .ok_or(ReputationError::NotInitialized)?.require_auth();
+        common::extend_instance_ttl(&env);
+        common::upgrade(&env, soroban_sdk::Symbol::new(&env, "reputation"), new_wasm_hash);
+        Ok(())
+    }
+
+    /// Admin-only: migration hook to call once after `upgrade`.
+    pub fn migrate(env: Env) -> Result<bool, ReputationError> {
+        env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::Admin)
+            .ok_or(ReputationError::NotInitialized)?.require_auth();
+        common::extend_instance_ttl(&env);
+        Ok(common::migrate(&env))
+    }
+
+    /// The storage version last recorded by `migrate`.
+    pub fn get_version(env: Env) -> u32 {
+        common::version(&env)
     }
 }

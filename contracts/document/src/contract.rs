@@ -34,6 +34,7 @@ impl DocumentContract {
             .instance()
             .set(&DataKey::ShipmentContract, &shipment_contract);
         env.storage().persistent().set(&DataKey::Counter, &0u64);
+        common::extend_instance_ttl(&env);
         Ok(())
     }
 
@@ -43,6 +44,7 @@ impl DocumentContract {
         current_admin: Address,
         new_admin: Address,
     ) -> Result<(), DocumentError> {
+        common::extend_instance_ttl(&env);
         current_admin.require_auth();
         if current_admin != storage::admin(&env)? {
             return Err(DocumentError::Unauthorized);
@@ -53,6 +55,7 @@ impl DocumentContract {
 
     /// Admin-only: pause all state-mutating entrypoints.
     pub fn pause(env: Env, admin: Address) -> Result<(), DocumentError> {
+        common::extend_instance_ttl(&env);
         admin.require_auth();
         if admin != storage::admin(&env)? {
             return Err(DocumentError::Unauthorized);
@@ -63,6 +66,7 @@ impl DocumentContract {
 
     /// Admin-only: resume state-mutating entrypoints.
     pub fn unpause(env: Env, admin: Address) -> Result<(), DocumentError> {
+        common::extend_instance_ttl(&env);
         admin.require_auth();
         if admin != storage::admin(&env)? {
             return Err(DocumentError::Unauthorized);
@@ -80,6 +84,7 @@ impl DocumentContract {
         env: Env,
         shipment_contract: Address,
     ) -> Result<(), DocumentError> {
+        common::extend_instance_ttl(&env);
         storage::admin(&env)?.require_auth();
         storage::require_not_paused(&env)?;
         env.storage()
@@ -102,6 +107,7 @@ impl DocumentContract {
         hash_algorithm: HashAlgorithm,
         ipfs_cid: Bytes,
     ) -> Result<u64, DocumentError> {
+        common::extend_instance_ttl(&env);
         registry::register(
             &env,
             uploader,
@@ -115,6 +121,7 @@ impl DocumentContract {
 
     /// Admin marks a document authentic. See [`verification::verify`].
     pub fn verify_document(env: Env, verifier: Address, doc_id: u64) -> Result<(), DocumentError> {
+        common::extend_instance_ttl(&env);
         verification::verify(&env, verifier, doc_id)
     }
 
@@ -126,6 +133,7 @@ impl DocumentContract {
         doc_id: u64,
         reason: String,
     ) -> Result<(), DocumentError> {
+        common::extend_instance_ttl(&env);
         verification::flag(&env, admin, doc_id, reason)
     }
 
@@ -137,6 +145,7 @@ impl DocumentContract {
         doc_id: u64,
         new_doc_id: u64,
     ) -> Result<(), DocumentError> {
+        common::extend_instance_ttl(&env);
         registry::supersede(&env, uploader, doc_id, new_doc_id)
     }
 
@@ -184,5 +193,34 @@ impl DocumentContract {
     /// The shipment contract this registry validates against.
     pub fn get_shipment_contract(env: Env) -> Result<Address, DocumentError> {
         storage::shipment_contract(&env)
+    }
+
+    /// Admin-only: replace this contract's Wasm, keeping its address and storage.
+    /// Allowed while paused so a fix can ship during an incident.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), DocumentError> {
+        env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::Admin)
+            .ok_or(DocumentError::NotInitialized)?.require_auth();
+        common::extend_instance_ttl(&env);
+        common::upgrade(&env, soroban_sdk::symbol_short!("document"), new_wasm_hash);
+        Ok(())
+    }
+
+    /// Admin-only: migration hook to call once after `upgrade`.
+    pub fn migrate(env: Env) -> Result<bool, DocumentError> {
+        env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::Admin)
+            .ok_or(DocumentError::NotInitialized)?.require_auth();
+        common::extend_instance_ttl(&env);
+        Ok(common::migrate(&env))
+    }
+
+    /// The storage version last recorded by `migrate`.
+    pub fn get_version(env: Env) -> u32 {
+        common::version(&env)
     }
 }

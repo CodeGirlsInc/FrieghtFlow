@@ -1,3 +1,4 @@
+import { parseApiBase } from './api-url';
 import { API_BASE, DEFAULT_API_BASE, SOCKET_ORIGIN } from './config';
 
 describe('frontend URL config', () => {
@@ -23,15 +24,20 @@ describe('frontend URL config', () => {
     }
   });
 
-  it('fails fast when the configured API URL is not an absolute HTTP(S) URL', async () => {
+  it('rejects a relative URL at build time without throwing on import', async () => {
+    expect(() => parseApiBase('/api/v1')).toThrow('NEXT_PUBLIC_API_URL must be an absolute HTTP(S) URL');
+
     const previousValue = process.env.NEXT_PUBLIC_API_URL;
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
     process.env.NEXT_PUBLIC_API_URL = '/api/v1';
 
     try {
-      await expect(
-        jest.isolateModulesAsync(async () => import('./config')),
-      ).rejects.toThrow('NEXT_PUBLIC_API_URL must be an absolute HTTP(S) URL');
+      await jest.isolateModulesAsync(async () => {
+        const config = await import('./config');
+        expect(config.API_BASE).toBe(DEFAULT_API_BASE);
+      });
     } finally {
+      log.mockRestore();
       if (previousValue === undefined) delete process.env.NEXT_PUBLIC_API_URL;
       else process.env.NEXT_PUBLIC_API_URL = previousValue;
     }

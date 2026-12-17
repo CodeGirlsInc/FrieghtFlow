@@ -29,4 +29,6 @@ pub enum EscrowError {
     CarrierMismatch = 14,
     /// `amount` does not match `Shipment.price`.
     AmountMismatch = 15,
+    /// Funds are still held in the current token, so it cannot be replaced.
+    EscrowsOutstanding = 16,
 }

@@ -82,7 +82,12 @@ export class AdminController {
   deactivateUser(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() admin: User,
+    @Req() request?: AdminAuditRequest,
   ) {
+    if (request) {
+      request.auditTargetType = 'user';
+      request.auditMetadata = { ...(request.auditMetadata ?? {}), previousIsActive: true };
+    }
     return this.adminService.deactivateUser(id, admin.id);
   }
 
@@ -90,7 +95,14 @@ export class AdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Activate a user account' })
   @ApiResponse({ status: 200, description: 'User activated' })
-  activateUser(@Param('id', ParseUUIDPipe) id: string) {
+  activateUser(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request?: AdminAuditRequest,
+  ) {
+    if (request) {
+      request.auditTargetType = 'user';
+      request.auditMetadata = { ...(request.auditMetadata ?? {}), previousIsActive: false };
+    }
     return this.adminService.activateUser(id);
   }
 
@@ -167,6 +179,12 @@ export class AdminController {
   }
 
   // ── Certifications ───────────────────────────────────────────────────────────
+
+  @Get('certifications')
+  @ApiOperation({ summary: 'List certifications awaiting verification' })
+  listPendingCertifications() {
+    return this.certificationsService.findPending();
+  }
 
   @Patch('certifications/:id/verify')
   @HttpCode(HttpStatus.OK)

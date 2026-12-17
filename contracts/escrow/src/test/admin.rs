@@ -89,3 +89,76 @@ fn test_initialize_without_admin_auth_fails() {
 
     assert!(client.try_initialize(&admin, &Address::generate(&env)).is_err());
 }
+
+#[test]
+fn test_token_cannot_change_while_funds_are_locked() {
+    let ctx = setup(AMOUNT);
+    let new_token = Address::generate(&ctx.env);
+    ctx.token().approve(
+        &ctx.shipper,
+        &ctx.client.address,
+        &AMOUNT,
+        &(ctx.env.ledger().sequence() + 1000),
+    );
+    ctx.client
+        .fund_escrow(&ctx.shipper, &ctx.carrier, &SHIPMENT_ID, &AMOUNT);
+
+    let result = ctx.client.try_set_token_contract(&new_token);
+    assert_eq!(result, Err(Ok(EscrowError::EscrowsOutstanding)));
+
+    ctx.client.refund_payment(&SHIPMENT_ID);
+    ctx.client.set_token_contract(&new_token);
+}
+
+#[test]
+fn test_admin_can_settle_but_not_fund_while_paused() {
+    let ctx = setup(AMOUNT * 2);
+    ctx.token().approve(
+        &ctx.shipper,
+        &ctx.client.address,
+        &(AMOUNT * 2),
+        &(ctx.env.ledger().sequence() + 1000),
+    );
+    ctx.client
+        .fund_escrow(&ctx.shipper, &ctx.carrier, &SHIPMENT_ID, &AMOUNT);
+    ctx.client.pause(&ctx.admin);
+
+    let blocked = ctx
+        .client
+        .try_fund_escrow(&ctx.shipper, &ctx.carrier, &(SHIPMENT_ID + 1), &AMOUNT);
+    assert_eq!(blocked, Err(Ok(EscrowError::Paused)));
+
+    ctx.client.release_payment(&SHIPMENT_ID);
+    assert_eq!(
+        ctx.client.get_escrow(&SHIPMENT_ID).status,
+        crate::types::EscrowStatus::Released
+    );
+}
+
+#[test]
+fn test_instance_ttl_is_extended_by_state_changes() {
+    use soroban_sdk::testutils::{storage::Instance as _, Ledger as _};
+
+    let ctx = setup(AMOUNT);
+    let later = ctx.env.ledger().sequence() + common::INSTANCE_BUMP_THRESHOLD + 10;
+    ctx.env.ledger().set_sequence_number(later);
+    ctx.client.pause(&ctx.admin);
+
+    let ttl = ctx
+        .env
+        .as_contract(&ctx.client.address, || ctx.env.storage().instance().get_ttl());
+    assert!(ttl > common::INSTANCE_BUMP_THRESHOLD);
+    assert_eq!(ctx.client.get_admin(), ctx.admin);
+}
+
+#[test]
+fn test_upgrade_requires_admin_and_migrate_records_version() {
+    let ctx = setup(AMOUNT);
+    assert!(ctx.client.migrate());
+    assert!(!ctx.client.migrate());
+    assert_eq!(ctx.client.get_version(), common::CONTRACT_VERSION);
+
+    ctx.env.set_auths(&[]);
+    let hash = soroban_sdk::BytesN::from_array(&ctx.env, &[0u8; 32]);
+    assert!(ctx.client.try_upgrade(&hash).is_err());
+}

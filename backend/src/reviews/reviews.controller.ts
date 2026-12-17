@@ -5,6 +5,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ReviewsService } from './reviews.service';
@@ -26,6 +27,29 @@ export class ReviewsController {
     @Body() dto: CreateReviewDto,
   ) {
     return this.reviewsService.create(id, user, dto);
+  }
+}
+
+@ApiTags('carriers')
+@ApiBearerAuth()
+@Controller('carriers')
+export class CarrierReviewsController {
+  constructor(private readonly reviewsService: ReviewsService) {}
+
+  @Get(':id/profile')
+  @ApiOperation({ summary: 'Public carrier profile' })
+  getProfile(@Param('id', ParseUUIDPipe) id: string) {
+    return this.reviewsService.getCarrierProfile(id);
+  }
+
+  @Get(':id/reviews')
+  @ApiOperation({ summary: 'Paginated reviews for a carrier' })
+  getReviews(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.reviewsService.listForCarrier(id, Number(page) || 1, Number(limit) || 20);
   }
 }
 

@@ -4,7 +4,7 @@
 //! externally callable interface can be read in one place; the logic behind
 //! each one lives in [`crate::funding`] or [`crate::settlement`].
 
-use soroban_sdk::{contract, contractimpl, Address, Env};
+use soroban_sdk::{contract, contractimpl, Address, BytesN, Env};
 
 use crate::errors::EscrowError;
 use crate::types::{DataKey, EscrowRecord};
@@ -34,6 +34,7 @@ impl EscrowContract {
         env.storage()
             .instance()
             .set(&DataKey::TokenContract, &token_contract);
+        common::extend_instance_ttl(&env);
         Ok(())
     }
 
@@ -43,6 +44,7 @@ impl EscrowContract {
         current_admin: Address,
         new_admin: Address,
     ) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         current_admin.require_auth();
         if current_admin != storage::admin(&env)? {
             return Err(EscrowError::Unauthorized);
@@ -53,6 +55,7 @@ impl EscrowContract {
 
     /// Admin-only: pause all state-mutating entrypoints.
     pub fn pause(env: Env, admin: Address) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         admin.require_auth();
         if admin != storage::admin(&env)? {
             return Err(EscrowError::Unauthorized);
@@ -63,6 +66,7 @@ impl EscrowContract {
 
     /// Admin-only: resume state-mutating entrypoints.
     pub fn unpause(env: Env, admin: Address) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         admin.require_auth();
         if admin != storage::admin(&env)? {
             return Err(EscrowError::Unauthorized);
@@ -89,6 +93,7 @@ impl EscrowContract {
     /// exposes it again; see the note on
     /// [`storage::require_settlement_authority`].
     pub fn set_shipment_contract(env: Env, shipment_contract: Address) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         storage::admin(&env)?.require_auth();
         storage::require_not_paused(&env)?;
         env.storage()
@@ -108,8 +113,12 @@ impl EscrowContract {
     /// Requires admin auth and the contract to be unpaused, consistent with
     /// `set_shipment_contract` in this same crate.
     pub fn set_token_contract(env: Env, new_token: Address) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         storage::admin(&env)?.require_auth();
         storage::require_not_paused(&env)?;
+        if storage::total_locked(&env) > 0 {
+            return Err(EscrowError::EscrowsOutstanding);
+        }
         env.storage()
             .instance()
             .set(&DataKey::TokenContract, &new_token);
@@ -122,6 +131,7 @@ impl EscrowContract {
     /// not redirect platform revenue. Requires admin auth and an unpaused
     /// contract, and emits a `treasury` event recording the new address.
     pub fn set_treasury(env: Env, treasury: Address) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         storage::admin(&env)?.require_auth();
         storage::require_not_paused(&env)?;
         env.storage().instance().set(&DataKey::Treasury, &treasury);
@@ -142,16 +152,19 @@ impl EscrowContract {
         shipment_id: u64,
         amount: i128,
     ) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         funding::fund(&env, shipper, carrier, shipment_id, amount)
     }
 
     /// Pay the carrier. See [`settlement::release`].
     pub fn release_payment(env: Env, shipment_id: u64) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         settlement::release(&env, shipment_id)
     }
 
     /// Return the funds to the shipper. See [`settlement::refund`].
     pub fn refund_payment(env: Env, shipment_id: u64) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         settlement::refund(&env, shipment_id)
     }
 
@@ -164,11 +177,13 @@ impl EscrowContract {
         shipment_id: u64,
         fee_amount: i128,
     ) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         settlement::refund_with_fee(&env, shipment_id, fee_amount)
     }
 
     /// Either party disputes the escrow. See [`settlement::raise_dispute`].
     pub fn raise_dispute(env: Env, caller: Address, shipment_id: u64) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         settlement::raise_dispute(&env, caller, shipment_id)
     }
 
@@ -178,6 +193,7 @@ impl EscrowContract {
         shipment_id: u64,
         release_to_carrier: bool,
     ) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         settlement::resolve_dispute(&env, shipment_id, release_to_carrier)
     }
 
@@ -189,6 +205,7 @@ impl EscrowContract {
         shipment_id: u64,
         carrier_amount: i128,
     ) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
         settlement::resolve_dispute_split(&env, shipment_id, carrier_amount)
     }
 
@@ -241,5 +258,26 @@ impl EscrowContract {
     /// direct token transfers can only make the left side larger (#1862).
     pub fn get_total_locked(env: Env) -> i128 {
         storage::total_locked(&env)
+    }
+
+    /// Admin-only: replace this contract's Wasm, keeping its address and storage.
+    /// Allowed while paused so a fix can ship during an incident.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), EscrowError> {
+        storage::admin(&env)?.require_auth();
+        common::extend_instance_ttl(&env);
+        common::upgrade(&env, soroban_sdk::symbol_short!("escrow"), new_wasm_hash);
+        Ok(())
+    }
+
+    /// Admin-only: migration hook to call once after `upgrade`.
+    pub fn migrate(env: Env) -> Result<bool, EscrowError> {
+        storage::admin(&env)?.require_auth();
+        common::extend_instance_ttl(&env);
+        Ok(common::migrate(&env))
+    }
+
+    /// The storage version last recorded by `migrate`.
+    pub fn get_version(env: Env) -> u32 {
+        common::version(&env)
     }
 }

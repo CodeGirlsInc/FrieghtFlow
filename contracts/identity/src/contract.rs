@@ -25,6 +25,7 @@ impl IdentityContract {
         }
         env.storage().instance().set(&DataKey::Admin, &admin);
         env.storage().instance().set(&DataKey::Paused, &false);
+        common::extend_instance_ttl(&env);
         Ok(())
     }
 
@@ -34,6 +35,7 @@ impl IdentityContract {
         current_admin: Address,
         new_admin: Address,
     ) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
         current_admin.require_auth();
         let admin: Address = env
             .storage()
@@ -49,6 +51,7 @@ impl IdentityContract {
 
     /// Admin-only: pause all state-mutating entrypoints.
     pub fn pause(env: Env, admin: Address) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
         admin.require_auth();
         let stored_admin: Address = env
             .storage()
@@ -64,6 +67,7 @@ impl IdentityContract {
 
     /// Admin-only: resume state-mutating entrypoints.
     pub fn unpause(env: Env, admin: Address) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
         admin.require_auth();
         let stored_admin: Address = env
             .storage()
@@ -89,6 +93,7 @@ impl IdentityContract {
         user_id_hash: BytesN<32>,
         wallet: Address,
     ) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
         wallet.require_auth();
         Self::require_not_paused(&env)?;
 
@@ -140,6 +145,7 @@ impl IdentityContract {
         wallet: Address,
         new_user_id_hash: BytesN<32>,
     ) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
         wallet.require_auth();
         Self::require_not_paused(&env)?;
 
@@ -246,6 +252,7 @@ impl IdentityContract {
 
     /// Admin-only: remove a wallet's identity record.
     pub fn revoke_identity(env: Env, wallet: Address) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
         let admin: Address = env
             .storage()
             .instance()
@@ -285,6 +292,7 @@ impl IdentityContract {
     /// The counterpart to `revoke_identity` (#1857). It does not create an
     /// identity — the wallet still has to sign a fresh `register_identity`.
     pub fn reinstate_identity(env: Env, admin: Address, wallet: Address) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
         let stored_admin: Address = env
             .storage()
             .instance()
@@ -322,6 +330,7 @@ impl IdentityContract {
     ///
     /// Fails with `NotRegistered` if `wallet` has no identity to remove.
     pub fn deregister_identity(env: Env, wallet: Address) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
         wallet.require_auth();
         Self::require_not_paused(&env)?;
 
@@ -417,5 +426,34 @@ impl IdentityContract {
             return Err(IdentityError::Paused);
         }
         Ok(())
+    }
+
+    /// Admin-only: replace this contract's Wasm, keeping its address and storage.
+    /// Allowed while paused so a fix can ship during an incident.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), IdentityError> {
+        env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::Admin)
+            .ok_or(IdentityError::NotInitialized)?.require_auth();
+        common::extend_instance_ttl(&env);
+        common::upgrade(&env, soroban_sdk::symbol_short!("identity"), new_wasm_hash);
+        Ok(())
+    }
+
+    /// Admin-only: migration hook to call once after `upgrade`.
+    pub fn migrate(env: Env) -> Result<bool, IdentityError> {
+        env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::Admin)
+            .ok_or(IdentityError::NotInitialized)?.require_auth();
+        common::extend_instance_ttl(&env);
+        Ok(common::migrate(&env))
+    }
+
+    /// The storage version last recorded by `migrate`.
+    pub fn get_version(env: Env) -> u32 {
+        common::version(&env)
     }
 }

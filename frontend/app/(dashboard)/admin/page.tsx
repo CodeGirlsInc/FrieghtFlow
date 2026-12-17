@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useAuthStore } from '../../../stores/auth.store';
 import { adminApi, PlatformStats } from '../../../lib/api/admin.api';
@@ -10,17 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui
 import { Button } from '../../../components/ui/button';
 
 export default function AdminPage() {
-  const router = useRouter();
   const { user } = useAuthStore();
   const [stats, setStats] = useState<PlatformStats | null>(null);
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (user && user.role !== 'admin') {
-      router.replace('/dashboard');
-      return;
-    }
-  }, [user, router]);
 
   useEffect(() => {
     if (!user || user.role !== 'admin') return;
@@ -47,7 +38,13 @@ export default function AdminPage() {
           <Link href="/admin/users">Manage Users</Link>
         </Button>
         <Button asChild variant="outline" size="sm">
+          <Link href="/admin/audit">Audit Log</Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
           <Link href="/admin/shipments">All Shipments</Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/admin/certifications">Certifications</Link>
         </Button>
       </div>
 

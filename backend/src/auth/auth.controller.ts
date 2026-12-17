@@ -29,6 +29,7 @@ import { RefreshDto } from './dto/refresh.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { LocalAuthGuard } from './guards/local-auth.guard';
+import { ConfigService } from '@nestjs/config';
 import { Public } from './decorators/public.decorator';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
@@ -37,7 +38,10 @@ import { User } from '../users/entities/user.entity';
 @Controller('auth')
 @Throttle({ auth: { limit: 10, ttl: 60_000 } })
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @Public()
   @Post('register')
@@ -50,7 +54,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.register(registerDto);
-    this.setAuthCookie(res, result.accessToken);
+    this.setAuthCookie(res, result.accessToken, result.refreshToken);
     return result;
   }
 
@@ -67,7 +71,8 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.login(req.user);
-    this.setAuthCookie(res, result.accessToken);
+    if ('status' in result) return result;
+    this.setAuthCookie(res, result.accessToken, result.refreshToken);
     return result;
   }
 
@@ -84,7 +89,7 @@ export class AuthController {
       body.userId,
       body.refreshToken,
     );
-    this.setAuthCookie(res, result.accessToken);
+    this.setAuthCookie(res, result.accessToken, result.refreshToken);
     return result;
   }
 
@@ -95,10 +100,12 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Logged out successfully' })
   async logout(
     @CurrentUser() user: User,
+    @Body('refreshToken') refreshToken: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await this.authService.logout(user.id);
+    await this.authService.logout(user.id, refreshToken);
     res.clearCookie('auth_token');
+    res.clearCookie('refresh_token');
     return { message: 'Logged out successfully' };
   }
 
@@ -183,10 +190,22 @@ export class AuthController {
     );
   }
 
-  private setAuthCookie(res: Response, accessToken: string): void {
+  private setAuthCookie(
+    res: Response,
+    accessToken: string,
+    refreshToken?: string,
+  ): void {
+    if (refreshToken) {
+      res.cookie('refresh_token', refreshToken, {
+        httpOnly: true,
+        secure: this.configService.get<string>('NODE_ENV') === 'production',
+        sameSite: 'strict',
+        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      });
+    }
     res.cookie('auth_token', accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: this.configService.get<string>('NODE_ENV') === 'production',
       sameSite: 'lax',
       maxAge: 15 * 60 * 1000, // 15 minutes
     });

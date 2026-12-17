@@ -82,12 +82,26 @@ export class CarrierCertificationsService {
     return this.certificationRepo.save(certification);
   }
 
-  async findByCarrierId(carrierId: string): Promise<CarrierCertification[]> {
+  async findByCarrierId(
+    carrierId: string,
+    page = 1,
+    limit = 100,
+  ): Promise<CarrierCertification[]> {
     // Reads are intentionally side-effect free. Expiry is handled by the
     // atomic scheduled sweep and by conditional verification updates.
     return this.certificationRepo.find({
       where: { carrierId },
       order: { createdAt: 'DESC' },
+      skip: (Math.max(page, 1) - 1) * Math.min(limit, 100),
+      take: Math.min(limit, 100),
+    });
+  }
+
+  async findPending(): Promise<CarrierCertification[]> {
+    return this.certificationRepo.find({
+      where: { isVerified: false },
+      order: { createdAt: 'ASC' },
+      take: 100,
     });
   }
 
