@@ -10,6 +10,7 @@ import { shipmentApi } from '../../../../lib/api/shipment.api';
 import { getErrorMessage } from '../../../../lib/api/client';
 import { paymentApi } from '../../../../lib/api/payments.api';
 import { formatMoney } from '../../../../lib/format/currency';
+import { onShipmentEvent } from '../../../../lib/shipment-events';
 import { useAuthStore } from '../../../../stores/auth.store';
 import { StatusBadge } from '../../../../components/shipment/status-badge';
 import { StatusTimeline } from '../../../../components/shipment/status-timeline';
@@ -188,6 +189,14 @@ export default function ShipmentDetailPage() {
       .catch(() => toast.error('Failed to load shipment'))
       .finally(() => setLoading(false));
   }, [reload]);
+
+  useEffect(
+    () =>
+      onShipmentEvent((shipmentId) => {
+        if (shipmentId === id) void reload()?.catch(() => {});
+      }),
+    [id, reload],
+  );
 
   useEffect(() => {
     if (!shipment || !canManageDocuments) return;

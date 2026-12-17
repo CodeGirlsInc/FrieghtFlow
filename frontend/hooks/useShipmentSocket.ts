@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useAuthStore } from '../stores/auth.store';
 import { getAccessToken, onTokenChange } from '../lib/api/client';
 import { connectSocket, disconnectSocket } from '../lib/socket';
+import { emitShipmentEvent } from '../lib/shipment-events';
 import { useNotificationStore } from '../stores/notification.store';
 
 const EVENT_LABELS: Record<string, string> = {
@@ -53,6 +54,8 @@ export function useShipmentSocket() {
     const socket = connectSocket(token);
 
     const handleUpdate = (payload: ShipmentUpdatedPayload) => {
+      // Open pages refetch even for the user's own actions (e.g. another tab).
+      emitShipmentEvent(payload.shipmentId);
       // The actor already saw the success toast on the page they're on, and a
       // bell entry about something they just did is noise — skip the echo of
       // their own action. Other users are still notified, as are events

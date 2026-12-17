@@ -76,6 +76,7 @@ async function bootstrap() {
     app.enableCors({
       origin: frontendOrigins,
       credentials: true,
+      exposedHeaders: ['Content-Disposition'],
     });
 
     const nodeEnv = configService.get<string>('NODE_ENV', 'development');
