@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
@@ -42,6 +43,13 @@ export class TwoFactorController {
     private readonly usersService: UsersService,
   ) {}
 
+  @Get()
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Whether 2FA is enabled for the current user' })
+  async status(@CurrentUser() user: User) {
+    return { enabled: await this.twoFactorService.isEnabled(user.id) };
+  }
+
   @Post('enable')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
@@ -49,7 +57,7 @@ export class TwoFactorController {
   async enable(@CurrentUser() user: User, @Body() dto: ReauthDto) {
     await this.reauthenticate(user.id, dto.currentPassword);
     await this.twoFactorService.enable(user.id);
-    return { message: 'Two-factor authentication enabled' };
+    return { enabled: true, message: 'Two-factor authentication enabled' };
   }
 
   @Post('disable')
@@ -59,7 +67,7 @@ export class TwoFactorController {
   async disable(@CurrentUser() user: User, @Body() dto: ReauthDto) {
     await this.reauthenticate(user.id, dto.currentPassword);
     await this.twoFactorService.disable(user.id);
-    return { message: 'Two-factor authentication disabled' };
+    return { enabled: false, message: 'Two-factor authentication disabled' };
   }
 
   @Public()

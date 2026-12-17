@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { Notification } from './entities/notification.entity';
+import { NotificationInboxController } from './notification-inbox.controller';
+import { NotificationInboxService } from './notification-inbox.service';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import type { StringValue } from 'ms';
@@ -22,11 +25,13 @@ import { NotificationPreferencesModule } from '../notification-preferences/notif
       }),
     }),
     NotificationPreferencesModule,
-    TypeOrmModule.forFeature([User]),
+    TypeOrmModule.forFeature([Notification, User]),
   ],
+  controllers: [NotificationInboxController],
   providers: [
     NotificationsService,
     NotificationsGateway,
+    NotificationInboxService,
     BidNotificationsListener,
   ],
 })

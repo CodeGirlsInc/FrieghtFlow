@@ -97,6 +97,14 @@ export class CarrierCertificationsService {
     });
   }
 
+  async findPending(): Promise<CarrierCertification[]> {
+    return this.certificationRepo.find({
+      where: { isVerified: false },
+      order: { createdAt: 'ASC' },
+      take: 100,
+    });
+  }
+
   async findOne(id: string): Promise<CarrierCertification> {
     const certification = await this.certificationRepo.findOne({
       where: { id },

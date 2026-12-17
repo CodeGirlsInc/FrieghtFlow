@@ -102,6 +102,11 @@ export default function ShipmentsPage() {
             )}
           </Button>
           {isShipper && (
+            <Button asChild variant="outline" size="sm">
+              <Link href="/shipments/batch">Batch upload</Link>
+            </Button>
+          )}
+          {isShipper && (
             <Button asChild>
               <Link href="/shipments/new">+ New Shipment</Link>
             </Button>

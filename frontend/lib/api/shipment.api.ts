@@ -42,6 +42,14 @@ export const shipmentApi = {
     return apiClient('/shipments', { method: 'POST', body: JSON.stringify(payload) });
   },
 
+  createBatch(shipments: CreateShipmentPayload[]): Promise<{
+    succeeded: number;
+    failed: number;
+    items: { index: number; success: boolean; id?: string; error?: string }[];
+  }> {
+    return apiClient('/shipments/batch', { method: 'POST', body: JSON.stringify({ shipments }) });
+  },
+
   estimateEta(payload: EtaEstimatePayload): Promise<EtaEstimate> {
     return apiClient('/shipments/eta/estimate', {
       method: 'POST',

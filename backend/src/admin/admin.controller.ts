@@ -180,6 +180,12 @@ export class AdminController {
 
   // ── Certifications ───────────────────────────────────────────────────────────
 
+  @Get('certifications')
+  @ApiOperation({ summary: 'List certifications awaiting verification' })
+  listPendingCertifications() {
+    return this.certificationsService.findPending();
+  }
+
   @Patch('certifications/:id/verify')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify or unverify a carrier certification' })

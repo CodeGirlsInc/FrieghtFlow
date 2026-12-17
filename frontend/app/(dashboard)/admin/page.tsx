@@ -52,6 +52,9 @@ export default function AdminPage() {
         <Button asChild variant="outline" size="sm">
           <Link href="/admin/shipments">All Shipments</Link>
         </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/admin/certifications">Certifications</Link>
+        </Button>
       </div>
 
       {loading ? (
