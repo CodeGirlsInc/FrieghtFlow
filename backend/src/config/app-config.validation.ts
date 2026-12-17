@@ -34,6 +34,8 @@ export const appConfigValidationSchema = Joi.object({
   JWT_EXPIRES_IN: Joi.string().default('15m'),
   JWT_REFRESH_SECRET: Joi.string().min(32).required(),
   JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
+  JWT_TOKEN_ISSUER: Joi.string().default('freightflow'),
+  JWT_TOKEN_AUDIENCE: Joi.string().default('freightflow-api'),
   MAIL_HOST: Joi.string().required(),
   MAIL_PORT: Joi.number().default(2525),
   MAIL_USER: Joi.string().required(),

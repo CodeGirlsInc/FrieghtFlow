@@ -19,7 +19,7 @@ import {
 } from 'typeorm';
 import { AnalyticsQueryDto } from './dto/analytics-query.dto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { Shipment } from './entities/shipment.entity';
 import { Bid, BidStatus } from '../bids/entities/bid.entity';
 import { ShipmentStatusHistory } from './entities/shipment-status-history.entity';
@@ -232,6 +232,27 @@ export class ShipmentsService {
       reason: reason ?? null,
     });
     await this.historyRepo.save(entry);
+  }
+
+  /** Saves a status change and its history row atomically. */
+  private async saveWithHistory(
+    shipment: Shipment,
+    fromStatus: ShipmentStatus,
+    changedById: string,
+  ): Promise<Shipment> {
+    await this.shipmentRepo.manager.transaction(async (manager) => {
+      await manager.save(shipment);
+      await manager.save(
+        this.historyRepo.create({
+          shipmentId: shipment.id,
+          fromStatus,
+          toStatus: shipment.status,
+          changedById,
+          reason: null,
+        }),
+      );
+    });
+    return shipment;
   }
 
   // ── CRUD ─────────────────────────────────────────────────────────────────────
@@ -675,13 +696,7 @@ export class ShipmentsService {
     await this.paymentsService.assertFundedForPickup(shipmentId);
 
     shipment.status = ShipmentStatus.IN_TRANSIT;
-    const saved = await this.shipmentRepo.save(shipment);
-    await this.recordHistory(
-      shipmentId,
-      ShipmentStatus.ACCEPTED,
-      ShipmentStatus.IN_TRANSIT,
-      carrier.id,
-    );
+    const saved = await this.saveWithHistory(shipment, ShipmentStatus.ACCEPTED, carrier.id);
     this.eventEmitter.emit(
       SHIPMENT_IN_TRANSIT,
       new ShipmentEvent(saved, carrier.id),
@@ -705,13 +720,7 @@ export class ShipmentsService {
 
     shipment.status = ShipmentStatus.DELIVERED;
     shipment.actualDeliveryDate = new Date();
-    const saved = await this.shipmentRepo.save(shipment);
-    await this.recordHistory(
-      shipmentId,
-      ShipmentStatus.IN_TRANSIT,
-      ShipmentStatus.DELIVERED,
-      carrier.id,
-    );
+    const saved = await this.saveWithHistory(shipment, ShipmentStatus.IN_TRANSIT, carrier.id);
     this.eventEmitter.emit(
       SHIPMENT_DELIVERED,
       new ShipmentEvent(saved, carrier.id),
@@ -733,13 +742,7 @@ export class ShipmentsService {
 
     await this.paymentsService.releaseEscrowForShipment(shipmentId);
     shipment.status = ShipmentStatus.COMPLETED;
-    const saved = await this.shipmentRepo.save(shipment);
-    await this.recordHistory(
-      shipmentId,
-      ShipmentStatus.DELIVERED,
-      ShipmentStatus.COMPLETED,
-      shipper.id,
-    );
+    const saved = await this.saveWithHistory(shipment, ShipmentStatus.DELIVERED, shipper.id);
     this.eventEmitter.emit(
       SHIPMENT_COMPLETED,
       new ShipmentEvent(saved, shipper.id),

@@ -9,7 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import type { StringValue } from 'ms';
 import { MailerService } from '@nestjs-modules/mailer';
 import * as bcrypt from 'bcrypt';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -342,6 +342,8 @@ export class AuthService {
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync(payload, {
         secret: this.configService.get<string>('JWT_SECRET'),
+        issuer: this.configService.get<string>('JWT_TOKEN_ISSUER', 'freightflow'),
+        audience: this.configService.get<string>('JWT_TOKEN_AUDIENCE', 'freightflow-api'),
         expiresIn: this.configService.get<string>(
           'JWT_EXPIRES_IN',
           '15m',
@@ -349,6 +351,8 @@ export class AuthService {
       }),
       this.jwtService.signAsync(payload, {
         secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
+        issuer: this.configService.get<string>('JWT_TOKEN_ISSUER', 'freightflow'),
+        audience: this.configService.get<string>('JWT_TOKEN_AUDIENCE', 'freightflow-api'),
         expiresIn: this.configService.get<string>(
           'JWT_REFRESH_EXPIRES_IN',
           '7d',
