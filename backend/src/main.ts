@@ -5,13 +5,17 @@ import { ValidationPipe, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { securityHeaders } from './common/security-headers.middleware';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { Logger as PinoLogger } from 'nestjs-pino';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
 
   try {
     // Start NestJS application
-    const app = await NestFactory.create(AppModule);
+    const app = await NestFactory.create(AppModule, { bufferLogs: true });
+    app.useLogger(app.get(PinoLogger));
     const configService = app.get(ConfigService);
 
     // SECURITY HEADERS
@@ -53,7 +57,7 @@ async function bootstrap() {
               : Number(rawTrustProxy);
 
     if (trustProxy) {
-      app.set('trust proxy', trustProxy);
+      app.getHttpAdapter().getInstance().set('trust proxy', trustProxy);
       logger.log(`🔀 trust proxy enabled (${String(trustProxy)})`);
     }
 
@@ -76,6 +80,7 @@ async function bootstrap() {
     app.enableCors({
       origin: frontendOrigins,
       credentials: true,
+      exposedHeaders: ['Content-Disposition'],
     });
 
     const nodeEnv = configService.get<string>('NODE_ENV', 'development');
@@ -85,7 +90,13 @@ async function bootstrap() {
       const config = new DocumentBuilder()
         .setTitle('FreightFlow')
         .setDescription('API Documentation for FreightFlow Project')
-        .setVersion('1.0')
+        .setVersion(
+          (
+            JSON.parse(
+              readFileSync(join(process.cwd(), 'package.json'), 'utf8'),
+            ) as { version: string }
+          ).version,
+        )
         .setTermsOfService('terms-of-service')
         .setLicense('MIT License', 'mit')
         .addBearerAuth()
@@ -93,15 +104,21 @@ async function bootstrap() {
 
       const document = SwaggerModule.createDocument(app, config);
       SwaggerModule.setup('docs', app, document);
-      logger.log(`📘 Swagger docs: http://localhost:${configService.get<number>('PORT', 6006)}/docs`);
+      logger.log('📘 Swagger docs available at /docs');
     }
 
     const port = configService.get<number>('PORT', 6006);
     await app.listen(port);
 
-    logger.log(`🚀 Application running on: http://localhost:${port}`);
+    const publicUrl = configService.get<string>('APP_PUBLIC_URL');
+    logger.log(
+      `🚀 Application listening on port ${port}${publicUrl ? ` (${publicUrl})` : ''}`,
+    );
   } catch (error) {
-    console.error('❌ Application startup error:', error);
+    logger.error(
+      '❌ Application startup error',
+      error instanceof Error ? error.stack : String(error),
+    );
     process.exit(1);
   }
 }

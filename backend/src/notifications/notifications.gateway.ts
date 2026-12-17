@@ -22,6 +22,7 @@ import {
   ShipmentEvent,
 } from '../shipments/events/shipment.events';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
+import type { BidEvent } from '../bids/bids.service';
 
 /** Room prefix for per-user rooms */
 const userRoom = (userId: string) => `user:${userId}`;
@@ -125,6 +126,32 @@ export class NotificationsGateway
   @OnEvent('user.deactivated')
   onUserDeactivated(payload: { userId: string }) {
     this.disconnectUser(payload.userId);
+  }
+
+  @OnEvent('bid.submitted')
+  onBidSubmitted(evt: BidEvent) {
+    this.emitBid('bid:submitted', evt.shipment.shipperId, evt);
+  }
+
+  @OnEvent('bid.accepted')
+  onBidAccepted(evt: BidEvent) {
+    this.emitBid('bid:accepted', evt.bid.carrierId, evt);
+  }
+
+  @OnEvent('bid.rejected')
+  onBidRejected(evt: BidEvent) {
+    this.emitBid('bid:rejected', evt.bid.carrierId, evt);
+  }
+
+  private emitBid(event: string, userId: string, evt: BidEvent) {
+    this.emitToUser(userId, event, {
+      event,
+      bidId: evt.bid.id,
+      shipmentId: evt.shipment.id,
+      trackingNumber: evt.shipment.trackingNumber,
+      status: evt.bid.status,
+      proposedPrice: evt.bid.proposedPrice,
+    });
   }
 
   // ── Connection lifecycle ────────────────────────────────────────────────────

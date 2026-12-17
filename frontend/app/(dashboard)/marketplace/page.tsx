@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { shipmentApi } from '../../../lib/api/shipment.api';
-import { ShipmentCardGrid, shipmentListGridClasses } from '../../../components/shipment/shipment-card-grid';
+import { ShipmentCardGrid, shipmentListGridClasses } from '../../../components/shipments/shipment-card-grid';
 import { ShipmentCardSkeleton } from '../../../components/ui/skeleton';
 import { EmptyMarketplace } from '../../../components/ui/empty-state';
 import { Input } from '../../../components/ui/input';

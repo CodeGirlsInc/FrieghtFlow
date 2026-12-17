@@ -28,6 +28,9 @@ export async function middleware(request: NextRequest) {
 
   const authToken = request.cookies.get("auth_token")?.value;
   const isAuthenticated = !!authToken;
+  // The access cookie lives 15 minutes; a refresh cookie means the client
+  // can still refresh on its first 401, so let the request through.
+  const canRefresh = !!request.cookies.get("refresh_token")?.value;
 
   const isProtected = protectedRoutes.some(
     (route) => pathname === route || pathname.startsWith(`${route}/`),
@@ -36,7 +39,7 @@ export async function middleware(request: NextRequest) {
     (route) => pathname === route || pathname.startsWith(`${route}/`),
   );
 
-  if (isProtected && !isAuthenticated) {
+  if (isProtected && !isAuthenticated && !canRefresh) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);
