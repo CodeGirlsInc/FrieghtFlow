@@ -14,6 +14,7 @@ import {
   CardHeader,
   CardTitle,
 } from '../../../components/ui/card';
+import { TwoFactorSettings } from '../../../components/settings/TwoFactorSettings';
 import { useAuthStore } from '../../../stores/auth.store';
 import { changePassword } from '../../../lib/api/auth.api';
 import {
@@ -52,6 +53,11 @@ export default function SettingsPage() {
           Manage your account security
         </p>
       </div>
+
+      <nav className="flex gap-4 text-sm">
+        <a href="/settings/addresses" className="text-primary hover:underline">Address book</a>
+        <a href="/settings/webhooks" className="text-primary hover:underline">Webhooks</a>
+      </nav>
 
       <form onSubmit={handleSubmit(onSubmit)}>
         <Card>
@@ -111,6 +117,8 @@ export default function SettingsPage() {
           </CardFooter>
         </Card>
       </form>
+
+      <TwoFactorSettings />
 
       {/* Danger zone placeholder */}
       <Card className="border-destructive/30">

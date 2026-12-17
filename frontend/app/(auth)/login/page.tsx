@@ -1,6 +1,8 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
+import { TwoFactorRequiredError } from '../../../lib/api/auth.api';
+import { TwoFactorStep } from '../../../components/auth/TwoFactorStep';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -26,6 +28,7 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const callbackUrl = safeCallbackUrl(searchParams.get('callbackUrl'));
   const { login, isLoading } = useAuthStore();
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
 
   const {
     register,
@@ -41,6 +44,10 @@ function LoginForm() {
       toast.success('Welcome back!');
       router.push(callbackUrl);
     } catch (err: unknown) {
+      if (err instanceof TwoFactorRequiredError) {
+        setChallengeToken(err.challengeToken);
+        return;
+      }
       const error = err as { message?: string | string[] };
       const message = Array.isArray(error?.message)
         ? error.message[0]
@@ -48,6 +55,10 @@ function LoginForm() {
       toast.error(message);
     }
   };
+
+  if (challengeToken) {
+    return <TwoFactorStep challengeToken={challengeToken} onVerified={() => router.push(callbackUrl)} />;
+  }
 
   return (
     <Card>

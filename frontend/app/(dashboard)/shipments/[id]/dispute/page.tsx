@@ -8,6 +8,32 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../../../../compone
 import { Button } from '../../../../../components/ui/button';
 import type { Dispute } from '../../../../../types/dispute.types';
 
+interface HistoryEntry {
+  id: string;
+  fromStatus: string | null;
+  toStatus: string;
+  reason: string | null;
+  changedAt: string;
+}
+
+/** Builds the dispute view from history; null means never disputed (empty state). */
+function disputeFromHistory(shipmentId: string, history: HistoryEntry[]): Dispute | null {
+  const raised = [...history].reverse().find((h) => h.toStatus === 'disputed');
+  if (!raised) return null;
+  const resolved = history.find(
+    (h) => h.fromStatus === 'disputed' && h.changedAt >= raised.changedAt,
+  );
+  return {
+    id: raised.id,
+    shipmentId,
+    reason: raised.reason ?? '',
+    status: resolved ? 'resolved' : 'open',
+    resolutionNotes: resolved?.reason ?? undefined,
+    createdAt: raised.changedAt,
+    resolvedAt: resolved?.changedAt,
+  };
+}
+
 export default function DisputeDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -15,8 +41,8 @@ export default function DisputeDetailPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    apiClient<Dispute>(`/shipments/${id}/dispute`)
-      .then(setDispute)
+    apiClient<HistoryEntry[]>(`/shipments/${id}/history`)
+      .then((history) => setDispute(disputeFromHistory(id, history)))
       .catch(() => toast.error('Failed to load dispute details.'))
       .finally(() => setLoading(false));
   }, [id]);

@@ -8,7 +8,7 @@ export interface HealthCheck {
 
 export interface ReadyCheck {
   status: 'ready' | 'not_ready';
-  checks: Record<string, 'up' | 'down'>;
+  checks: Record<string, 'up' | 'down' | 'disabled'>;
 }
 
 /**
@@ -39,10 +39,37 @@ export class HealthService {
 
   async getReady(): Promise<ReadyCheck> {
     const db = await this.checkDatabase();
+    const soroban = await this.checkSoroban();
     return {
-      status: db ? 'ready' : 'not_ready',
-      checks: { database: db ? 'up' : 'down' },
+      status: db && soroban !== 'down' ? 'ready' : 'not_ready',
+      checks: { database: db ? 'up' : 'down', soroban },
     };
+  }
+
+  private sorobanCache: { at: number; result: 'up' | 'down' } | null = null;
+
+  /** Cheap getLatestLedger probe, cached for 15 s with a 3 s timeout. */
+  private async checkSoroban(): Promise<'up' | 'down' | 'disabled'> {
+    const rpcUrl = process.env.SOROBAN_RPC_URL;
+    if (process.env.SOROBAN_ENABLED !== 'true' || !rpcUrl) return 'disabled';
+    if (this.sorobanCache && Date.now() - this.sorobanCache.at < 15_000) {
+      return this.sorobanCache.result;
+    }
+    let result: 'up' | 'down' = 'down';
+    try {
+      const res = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getLatestLedger' }),
+        signal: AbortSignal.timeout(3_000),
+      });
+      result = res.ok ? 'up' : 'down';
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Health check Soroban probe failed: ${message}`);
+    }
+    this.sorobanCache = { at: Date.now(), result };
+    return result;
   }
 
   private async checkDatabase(): Promise<boolean> {

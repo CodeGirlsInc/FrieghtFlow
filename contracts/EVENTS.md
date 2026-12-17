@@ -69,3 +69,8 @@ and any further call clears it — read-only queries included. So read every
 event a call produced before invoking the contract again. Each crate's
 `src/test/mod.rs` has `emitted`, `emitted_key` and `no_events` helpers for
 this.
+
+## Upgrades
+
+All five contracts emit `(subject, upgraded, contract address)` from `upgrade`.
+Its payload is the new Wasm hash, since there is no entity record to snapshot.

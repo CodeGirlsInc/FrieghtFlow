@@ -10,8 +10,6 @@
 // here rather than derived from the token contract at call time.
 export const SETTLEMENT_ASSET_DECIMALS = 7;
 
-const BASE_UNITS_PER_ASSET_UNIT = 10 ** SETTLEMENT_ASSET_DECIMALS;
-
 const SUPPORTED_SETTLEMENT_ASSETS: Record<string, number> = {
   USDC: SETTLEMENT_ASSET_DECIMALS,
 };
@@ -24,7 +22,20 @@ export function resolveSettlementAssetDecimals(assetCode: string): number {
   return decimals;
 }
 
-export function priceToBaseUnits(price: number, assetCode = 'USDC'): bigint {
+export function priceToBaseUnits(
+  price: string | number,
+  assetCode = 'USDC',
+): bigint {
   const decimals = resolveSettlementAssetDecimals(assetCode);
-  return BigInt(Math.round(price * 10 ** decimals));
+  const text = String(price).trim();
+  const match = /^(-?)(\d+)(?:\.(\d*))?$/.exec(text);
+  if (!match) {
+    throw new Error(`Invalid price: ${text}`);
+  }
+  const [, sign, whole, fraction = ''] = match;
+  if (fraction.length > decimals) {
+    throw new Error(`Price has more than ${decimals} fractional digits`);
+  }
+  const units = BigInt(whole + fraction.padEnd(decimals, '0'));
+  return sign ? -units : units;
 }

@@ -7,4 +7,13 @@ export const paymentApi = {
       `/shipments/${shipmentId}/payment`,
     ).then((data) => data.payment);
   },
+  initiate(shipmentId: string): Promise<{ paymentId: string; unsignedXdr: string }> {
+    return apiClient(`/shipments/${shipmentId}/payment`, { method: 'POST' });
+  },
+  submit(shipmentId: string, paymentId: string, signedXdr: string): Promise<unknown> {
+    return apiClient(`/shipments/${shipmentId}/payment/${paymentId}/submit`, {
+      method: 'POST',
+      body: JSON.stringify({ signedXdr }),
+    });
+  },
 };

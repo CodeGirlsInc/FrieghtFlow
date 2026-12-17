@@ -10,6 +10,7 @@ import * as bcrypt from 'bcrypt';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { hashToken } from '../auth/token-hash.util';
 
 @Injectable()
 export class UsersService {
@@ -59,7 +60,7 @@ export class UsersService {
 
   async findByVerificationToken(token: string): Promise<User | null> {
     return this.usersRepository.findOne({
-      where: { verificationToken: token },
+      where: { verificationToken: hashToken(token) },
     });
   }
 
@@ -126,7 +127,7 @@ export class UsersService {
     expiry: Date | null,
   ): Promise<void> {
     await this.usersRepository.update(id, {
-      verificationToken: token,
+      verificationToken: token ? hashToken(token) : null,
       verificationTokenExpiry: expiry,
     });
   }
@@ -143,13 +144,15 @@ export class UsersService {
     return this.usersRepository
       .createQueryBuilder('user')
       .addSelect('user.resetPasswordToken')
-      .where('user.resetPasswordToken = :token', { token })
+      .where('user.resetPasswordToken = :token', {
+        token: hashToken(token),
+      })
       .getOne();
   }
 
   async setResetToken(id: string, token: string, expiry: Date): Promise<void> {
     await this.usersRepository.update(id, {
-      resetPasswordToken: token,
+      resetPasswordToken: hashToken(token),
       resetPasswordExpiry: expiry,
     });
   }

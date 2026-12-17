@@ -6,10 +6,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { useAuthStore } from '../../../stores/auth.store';
 import { ShipmentStatus } from '../../../types/shipment.types';
-import { ShipmentCardGrid } from '../../../components/shipment/shipment-card-grid';
+import { ShipmentCardGrid } from '../../../components/shipments/shipment-card-grid';
 import { Button } from '../../../components/ui/button';
 import { toast } from 'sonner';
-import { apiClient } from '../../../lib/api/client';
+import { apiDownload } from '../../../lib/api/client';
 import { shipmentApi } from '../../../lib/api/shipment.api';
 
 const SHIPMENTS_PAGE_SIZE = 10;
@@ -59,13 +59,11 @@ export default function ShipmentsPage() {
   const exportCsv = async () => {
     setExporting(true);
     try {
-      const blob = await apiClient<Blob>('/shipments/export?format=csv', {
-        headers: { Accept: 'text/csv' },
-      });
+      const { blob, filename } = await apiDownload('/shipments/export?format=csv', 'shipments.csv');
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'shipments.csv';
+      a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -103,6 +101,11 @@ export default function ShipmentsPage() {
               'Export CSV'
             )}
           </Button>
+          {isShipper && (
+            <Button asChild variant="outline" size="sm">
+              <Link href="/shipments/batch">Batch upload</Link>
+            </Button>
+          )}
           {isShipper && (
             <Button asChild>
               <Link href="/shipments/new">+ New Shipment</Link>

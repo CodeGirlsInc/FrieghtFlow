@@ -33,6 +33,24 @@ export async function login(payload: LoginPayload): Promise<AuthResponse> {
     body: JSON.stringify(payload),
     skipAuth: true,
   });
+  const challenge = data as unknown as { status?: string; challengeToken: string };
+  if (challenge.status === '2fa_required') throw new TwoFactorRequiredError(challenge.challengeToken);
+  persistTokens(data);
+  return data;
+}
+
+export class TwoFactorRequiredError extends Error {
+  constructor(public readonly challengeToken: string) {
+    super('Two-factor code required');
+  }
+}
+
+export async function verifyTwoFactor(challengeToken: string, code: string): Promise<AuthResponse> {
+  const data = await apiClient<AuthResponse>('/auth/2fa/verify', {
+    method: 'POST',
+    body: JSON.stringify({ challengeToken, code }),
+    skipAuth: true,
+  });
   persistTokens(data);
   return data;
 }

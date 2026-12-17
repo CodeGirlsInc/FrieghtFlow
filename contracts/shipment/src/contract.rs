@@ -24,6 +24,7 @@ impl ShipmentContract {
         env.storage().instance().set(&DataKey::Admin, &admin);
         env.storage().instance().set(&DataKey::Paused, &false);
         env.storage().persistent().set(&DataKey::Counter, &0u64);
+        common::extend_instance_ttl(&env);
         Ok(())
     }
 
@@ -33,6 +34,7 @@ impl ShipmentContract {
         current_admin: Address,
         new_admin: Address,
     ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
         current_admin.require_auth();
         if current_admin != storage::admin(&env)? {
             return Err(ShipmentError::Unauthorized);
@@ -43,6 +45,7 @@ impl ShipmentContract {
 
     /// Admin-only: pause all state-mutating entrypoints.
     pub fn pause(env: Env, admin: Address) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
         admin.require_auth();
         if admin != storage::admin(&env)? {
             return Err(ShipmentError::Unauthorized);
@@ -53,6 +56,7 @@ impl ShipmentContract {
 
     /// Admin-only: resume state-mutating entrypoints.
     pub fn unpause(env: Env, admin: Address) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
         admin.require_auth();
         if admin != storage::admin(&env)? {
             return Err(ShipmentError::Unauthorized);
@@ -71,6 +75,7 @@ impl ShipmentContract {
         weight_kg: u32,
         price: i128,
     ) -> Result<u64, ShipmentError> {
+        common::extend_instance_ttl(&env);
         shipper::create(
             &env,
             shipper,
@@ -92,6 +97,7 @@ impl ShipmentContract {
         weight_kg: u32,
         price: i128,
     ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
         shipper::update(
             &env,
             shipper,
@@ -109,6 +115,7 @@ impl ShipmentContract {
         shipper: Address,
         shipment_id: u64,
     ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
         shipper::confirm_delivery(&env, shipper, shipment_id)
     }
 
@@ -118,6 +125,7 @@ impl ShipmentContract {
         shipper: Address,
         shipment_id: u64,
     ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
         shipper::cancel(&env, shipper, shipment_id)
     }
 
@@ -127,6 +135,7 @@ impl ShipmentContract {
         carrier: Address,
         shipment_id: u64,
     ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
         carrier::accept(&env, carrier, shipment_id)
     }
 
@@ -137,6 +146,7 @@ impl ShipmentContract {
         carrier: Address,
         shipment_id: u64,
     ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
         carrier::withdraw_acceptance(&env, carrier, shipment_id)
     }
 
@@ -146,6 +156,7 @@ impl ShipmentContract {
         carrier: Address,
         shipment_id: u64,
     ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
         carrier::mark_in_transit(&env, carrier, shipment_id)
     }
 
@@ -155,6 +166,7 @@ impl ShipmentContract {
         carrier: Address,
         shipment_id: u64,
     ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
         carrier::mark_delivered(&env, carrier, shipment_id)
     }
 
@@ -166,6 +178,7 @@ impl ShipmentContract {
         shipment_id: u64,
         reason_hash: Option<BytesN<32>>,
     ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
         dispute::raise(&env, caller, shipment_id, reason_hash)
     }
 
@@ -175,6 +188,7 @@ impl ShipmentContract {
         shipment_id: u64,
         resolve_as_completed: bool,
     ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
         dispute::resolve(&env, shipment_id, resolve_as_completed)
     }
 
@@ -239,5 +253,34 @@ impl ShipmentContract {
             .persistent()
             .get(&DataKey::Counter)
             .unwrap_or(0)
+    }
+
+    /// Admin-only: replace this contract's Wasm, keeping its address and storage.
+    /// Allowed while paused so a fix can ship during an incident.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), ShipmentError> {
+        env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::Admin)
+            .ok_or(ShipmentError::NotInitialized)?.require_auth();
+        common::extend_instance_ttl(&env);
+        common::upgrade(&env, soroban_sdk::symbol_short!("shipment"), new_wasm_hash);
+        Ok(())
+    }
+
+    /// Admin-only: migration hook to call once after `upgrade`.
+    pub fn migrate(env: Env) -> Result<bool, ShipmentError> {
+        env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::Admin)
+            .ok_or(ShipmentError::NotInitialized)?.require_auth();
+        common::extend_instance_ttl(&env);
+        Ok(common::migrate(&env))
+    }
+
+    /// The storage version last recorded by `migrate`.
+    pub fn get_version(env: Env) -> u32 {
+        common::version(&env)
     }
 }
