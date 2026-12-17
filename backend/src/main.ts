@@ -16,6 +16,7 @@ async function bootstrap() {
     // Start NestJS application
     const app = await NestFactory.create(AppModule, { bufferLogs: true });
     app.useLogger(app.get(PinoLogger));
+    app.enableShutdownHooks();
     const configService = app.get(ConfigService);
 
     // SECURITY HEADERS

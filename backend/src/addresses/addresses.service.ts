@@ -31,10 +31,16 @@ export class AddressesService {
     });
   }
 
-  findAll(userId: string): Promise<Address[]> {
+  findAll(
+    userId: string,
+    page = 1,
+    limit = 100,
+  ): Promise<Address[]> {
     return this.addressRepo.find({
       where: { userId },
       order: { isDefault: 'DESC', createdAt: 'DESC' },
+      skip: (Math.max(page, 1) - 1) * Math.min(limit, 100),
+      take: Math.min(limit, 100),
     });
   }
 
