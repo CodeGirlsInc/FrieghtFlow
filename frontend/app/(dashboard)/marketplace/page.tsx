@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { useAuthStore } from '../../../stores/auth.store';
+import { BidForm } from '../../../components/bids/BidForm';
 import { useQuery } from '@tanstack/react-query';
 import { shipmentApi } from '../../../lib/api/shipment.api';
 import { ShipmentCardGrid, shipmentListGridClasses } from '../../../components/shipment/shipment-card-grid';
@@ -34,6 +36,7 @@ const SORT_OPTIONS: { label: string; value: SortOption }[] = [
 ];
 
 export default function MarketplacePage() {
+  const { user } = useAuthStore();
   const [origin, setOrigin] = useState('');
   const [destination, setDestination] = useState('');
   const [cargoCategory, setCargoCategory] = useState('All');
@@ -200,6 +203,15 @@ export default function MarketplacePage() {
       ) : (
         <>
           <ShipmentCardGrid shipments={sorted} label="Available shipments" />
+
+          {user?.role === 'carrier' && (
+            <div className="mt-6 space-y-2">
+              <h2 className="font-semibold text-foreground">Make an offer</h2>
+              {sorted.map((s) => (
+                <BidForm key={s.id} shipmentId={s.id} label={`${s.origin} → ${s.destination}`} />
+              ))}
+            </div>
+          )}
 
           {result.totalPages > 1 && (
             <div className="flex items-center justify-center gap-2 mt-6">

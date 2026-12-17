@@ -10,6 +10,8 @@ import { shipmentApi } from '../../../../lib/api/shipment.api';
 import { getErrorMessage } from '../../../../lib/api/client';
 import { paymentApi } from '../../../../lib/api/payments.api';
 import { formatMoney } from '../../../../lib/format/currency';
+import { BidList } from '../../../../components/bids/BidList';
+import { FundEscrow } from '../../../../components/payments/FundEscrow';
 import { useAuthStore } from '../../../../stores/auth.store';
 import { StatusBadge } from '../../../../components/shipment/status-badge';
 import { StatusTimeline } from '../../../../components/shipment/status-timeline';
@@ -380,6 +382,13 @@ export default function ShipmentDetailPage() {
               </div>
             </CardContent>
           </Card>
+
+          {shipment.status === ShipmentStatus.PENDING && isShipper && (
+            <BidList shipmentId={shipment.id} currency={shipment.currency} onAccepted={reload} />
+          )}
+          {shipment.status === ShipmentStatus.ACCEPTED && isShipper && (
+            <FundEscrow shipmentId={shipment.id} />
+          )}
 
           {canManageDocuments && (
             <Card>
