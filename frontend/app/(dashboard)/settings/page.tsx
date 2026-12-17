@@ -14,6 +14,7 @@ import {
   CardHeader,
   CardTitle,
 } from '../../../components/ui/card';
+import { TwoFactorSettings } from '../../../components/settings/TwoFactorSettings';
 import { useAuthStore } from '../../../stores/auth.store';
 import { changePassword } from '../../../lib/api/auth.api';
 import {
@@ -111,6 +112,8 @@ export default function SettingsPage() {
           </CardFooter>
         </Card>
       </form>
+
+      <TwoFactorSettings />
 
       {/* Danger zone placeholder */}
       <Card className="border-destructive/30">

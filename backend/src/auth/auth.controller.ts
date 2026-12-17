@@ -10,6 +10,7 @@ import {
   HttpCode,
   HttpStatus,
   Query,
+  Optional,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -21,6 +22,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
+import { TwoFactorLoginService } from './two-factor-login.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -37,7 +39,10 @@ import { User } from '../users/entities/user.entity';
 @Controller('auth')
 @Throttle({ auth: { limit: 10, ttl: 60_000 } })
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    @Optional() private readonly twoFactorLogin?: TwoFactorLoginService,
+  ) {}
 
   @Public()
   @Post('register')
@@ -66,6 +71,8 @@ export class AuthController {
     @Body() _loginDto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
+    const challenge = await this.twoFactorLogin?.challengeIfEnabled(req.user);
+    if (challenge) return challenge;
     const result = await this.authService.login(req.user);
     this.setAuthCookie(res, result.accessToken);
     return result;
