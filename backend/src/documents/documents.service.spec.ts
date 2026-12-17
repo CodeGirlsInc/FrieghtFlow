@@ -256,7 +256,7 @@ describe('DocumentsService', () => {
       originalName: 'invoice.pdf',
       storedName: 'stored.pdf',
     });
-    jest.spyOn(fs, 'existsSync').mockReturnValue(true);
+    jest.spyOn(fs.promises, 'access').mockResolvedValue(undefined);
 
     await expect(service.getFilePath('doc-1', user)).resolves.toEqual({
       filePath: '/uploads/stored.pdf',

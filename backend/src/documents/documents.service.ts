@@ -423,7 +423,9 @@ export class DocumentsService {
     const doc = await this.findOne(id, user);
     const filePath = this.resolveStoredPath(doc.storedName);
 
-    if (!fs.existsSync(filePath)) {
+    try {
+      await fs.promises.access(filePath);
+    } catch {
       throw new NotFoundException('File not found on server');
     }
 
