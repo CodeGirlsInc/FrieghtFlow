@@ -38,6 +38,12 @@ import { User } from '../users/entities/user.entity';
 import { PaymentsService } from '../payments/payments.service';
 import { CancellationFeeService } from './cancellation-fee.service';
 import {
+  normalizeTrackingNumber,
+  isValidTrackingNumberFormat,
+} from './tracking-number.util';
+import { resolveToDate, fillDailyTrends } from './analytics.util';
+import { isFutureDate, isDeliveryAfterPickup } from './shipment-date.util';
+import {
   SHIPMENT_CREATED,
   SHIPMENT_ACCEPTED,
   SHIPMENT_IN_TRANSIT,
@@ -264,6 +270,25 @@ export class ShipmentsService {
         ? new Date(dto.estimatedDeliveryDate)
         : null,
     });
+
+    if (shipment.estimatedDeliveryDate) {
+      if (!isFutureDate(new Date(shipment.estimatedDeliveryDate))) {
+        throw new BadRequestException(
+          'estimatedDeliveryDate must be in the future',
+        );
+      }
+      if (
+        shipment.pickupDate &&
+        !isDeliveryAfterPickup(
+          new Date(shipment.pickupDate),
+          new Date(shipment.estimatedDeliveryDate),
+        )
+      ) {
+        throw new BadRequestException(
+          'estimatedDeliveryDate must not be before pickupDate',
+        );
+      }
+    }
 
     const saved = await this.shipmentRepo.save(shipment);
     await this.recordHistory(
@@ -532,7 +557,11 @@ export class ShipmentsService {
    * Public tracking view: status and route only. The full shipment (price,
    * cargo description, notes, party records) is never returned here.
    */
-  async findByTracking(trackingNumber: string) {
+  async findByTracking(rawTrackingNumber: string) {
+    const trackingNumber = normalizeTrackingNumber(rawTrackingNumber);
+    if (!isValidTrackingNumberFormat(trackingNumber)) {
+      throw new BadRequestException('Invalid tracking number format');
+    }
     const shipment = await this.shipmentRepo.findOne({
       where: { trackingNumber },
     });
@@ -593,6 +622,23 @@ export class ShipmentsService {
       shipment.pickupDate = new Date(dto.pickupDate);
     if (dto.estimatedDeliveryDate !== undefined) {
       shipment.estimatedDeliveryDate = new Date(dto.estimatedDeliveryDate);
+      if (!isFutureDate(shipment.estimatedDeliveryDate)) {
+        throw new BadRequestException(
+          'estimatedDeliveryDate must be in the future',
+        );
+      }
+    }
+    if (
+      shipment.pickupDate &&
+      shipment.estimatedDeliveryDate &&
+      !isDeliveryAfterPickup(
+        new Date(shipment.pickupDate),
+        new Date(shipment.estimatedDeliveryDate),
+      )
+    ) {
+      throw new BadRequestException(
+        'estimatedDeliveryDate must not be before pickupDate',
+      );
     }
 
     return this.shipmentRepo.save(shipment);
@@ -906,12 +952,12 @@ export class ShipmentsService {
     if (query.from && query.to) {
       qb.andWhere('s.created_at BETWEEN :from AND :to', {
         from: new Date(query.from),
-        to: new Date(query.to),
+        to: resolveToDate(query.to),
       });
     } else if (query.from) {
       qb.andWhere('s.created_at >= :from', { from: new Date(query.from) });
     } else if (query.to) {
-      qb.andWhere('s.created_at <= :to', { to: new Date(query.to) });
+      qb.andWhere('s.created_at <= :to', { to: resolveToDate(query.to) });
     }
 
     // Counts by status
@@ -950,10 +996,12 @@ export class ShipmentsService {
       .orderBy("DATE_TRUNC('day', s.created_at)", 'ASC')
       .getRawMany<{ day: string; count: string }>();
 
-    const dailyTrends = dailyRows.map(({ day, count }) => ({
-      date: new Date(day).toISOString().slice(0, 10),
-      count: Number(count),
-    }));
+    const dailyTrends = fillDailyTrends(
+      dailyRows.map(({ day, count }) => ({
+        date: new Date(day).toISOString().slice(0, 10),
+        count: Number(count),
+      })),
+    );
 
     return { statusCounts, totalRevenue, dailyTrends };
   }
