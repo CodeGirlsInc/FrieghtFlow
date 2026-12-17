@@ -81,6 +81,16 @@ fn test_set_token_contract_blocked_when_paused() {
 }
 
 #[test]
+fn test_initialize_without_admin_auth_fails() {
+    let env = soroban_sdk::Env::default();
+    let admin = Address::generate(&env);
+    let id = env.register(crate::EscrowContract {}, ());
+    let client = crate::EscrowContractClient::new(&env, &id);
+
+    assert!(client.try_initialize(&admin, &Address::generate(&env)).is_err());
+}
+
+#[test]
 fn test_token_cannot_change_while_funds_are_locked() {
     let ctx = setup(AMOUNT);
     let new_token = Address::generate(&ctx.env);

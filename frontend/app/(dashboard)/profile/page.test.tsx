@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import ProfilePage from './page';
 import { useAuthStore } from '../../../stores/auth.store';
 import { updateProfile } from '../../../lib/api/auth.api';
+import { linkWallet } from '../../../lib/wallet-link';
 import { reviewsApi } from '../../../lib/api/reviews.api';
 import type { User } from '../../../types/auth.types';
 
@@ -12,8 +13,10 @@ jest.mock('../../../lib/api/auth.api', () => ({
 jest.mock('../../../lib/api/reviews.api', () => ({
   reviewsApi: { getAverageRating: jest.fn() },
 }));
+jest.mock('../../../lib/wallet-link', () => ({ linkWallet: jest.fn() }));
 jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
 
+const mockLinkWallet = linkWallet as jest.Mock;
 const mockUpdateProfile = updateProfile as jest.Mock;
 const mockGetAverageRating = reviewsApi.getAverageRating as jest.MockedFunction<
   typeof reviewsApi.getAverageRating
@@ -34,9 +37,6 @@ const user: User = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
-const VALID_STELLAR = 'G' + 'A'.repeat(55);
-const WALLET_ERROR = 'Invalid Stellar address (must start with G and be 56 characters)';
-
 beforeEach(() => {
   jest.clearAllMocks();
   act(() => {
@@ -53,7 +53,7 @@ describe('/profile — the canonical profile editor', () => {
     // Editable
     expect(screen.getByLabelText('First name')).toHaveValue('Jane');
     expect(screen.getByLabelText('Last name')).toHaveValue('Doe');
-    expect(screen.getByLabelText(/Stellar wallet address/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Connect wallet/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save changes/i })).toBeInTheDocument();
 
     // Read-only identity
@@ -69,46 +69,24 @@ describe('/profile — the canonical profile editor', () => {
     expect(mockGetAverageRating).toHaveBeenCalledWith(user.id);
   });
 
-  it('rejects a malformed Stellar wallet address', async () => {
+  it('links a wallet through the wallet flow, not a text field', async () => {
+    mockLinkWallet.mockResolvedValue({ ...user, walletAddress: 'GLINKED' });
     render(<ProfilePage />);
 
-    fireEvent.change(screen.getByLabelText(/Stellar wallet address/i), {
-      target: { value: 'not-a-real-key' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
+    expect(screen.queryByLabelText(/Stellar wallet address/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Connect wallet/i }));
 
-    expect(await screen.findByText(WALLET_ERROR)).toBeInTheDocument();
-    expect(mockUpdateProfile).not.toHaveBeenCalled();
+    expect(await screen.findByText('GLINKED')).toBeInTheDocument();
   });
 
-  it('accepts a well-formed Stellar wallet address and submits it', async () => {
-    mockUpdateProfile.mockResolvedValue({ ...user, walletAddress: VALID_STELLAR });
+  it('saves names without sending a wallet address', async () => {
     render(<ProfilePage />);
 
-    fireEvent.change(screen.getByLabelText(/Stellar wallet address/i), {
-      target: { value: VALID_STELLAR },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
-
-    await waitFor(() =>
-      expect(mockUpdateProfile).toHaveBeenCalledWith(
-        expect.objectContaining({ walletAddress: VALID_STELLAR }),
-      ),
-    );
-    expect(screen.queryByText(WALLET_ERROR)).not.toBeInTheDocument();
-  });
-
-  it('treats an empty wallet field as "no wallet" (optional), not an error', async () => {
-    render(<ProfilePage />);
-
-    // Make the form dirty via a name change, leave wallet blank.
     fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Janet' } });
     fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
 
-    await waitFor(() => expect(mockUpdateProfile).toHaveBeenCalledTimes(1));
-    expect(mockUpdateProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ firstName: 'Janet', walletAddress: undefined }),
+    await waitFor(() =>
+      expect(mockUpdateProfile).toHaveBeenCalledWith({ firstName: 'Janet', lastName: 'Doe' }),
     );
-    expect(screen.queryByText(WALLET_ERROR)).not.toBeInTheDocument();
   });
 });

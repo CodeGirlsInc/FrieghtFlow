@@ -90,6 +90,10 @@ Threat model and pre-deployment checklist for the five Soroban contracts in
    `escrow` (needs admin + token address), then `reputation` (needs admin +
    authorised contract). Every `initialize` is one-shot (`AlreadyInitialized`
    on a second call), so a typo means a redeploy.
+   `initialize` requires the admin's signature, so nobody else can claim the
+   contract for your admin address. It can still be initialised with *their own*
+   address first, so deploy and initialise in a single transaction, and check
+   `AlreadyInitialized` is never ignored by deploy scripts.
 2. **Confirm every admin address** is the intended key (hardware-backed or
    multisig as required by operations), not a developer's hot wallet.
 3. **Set and verify the cross-contract links**: `document` and `escrow`

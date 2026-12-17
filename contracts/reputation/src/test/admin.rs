@@ -29,3 +29,13 @@ fn test_rotate_admin_requires_current_admin() {
     let result = ctx.client.try_rotate_admin(&impostor, &new_admin);
     assert_eq!(result, Err(Ok(ReputationError::Unauthorized)));
 }
+
+#[test]
+fn test_initialize_without_admin_auth_fails() {
+    let env = soroban_sdk::Env::default();
+    let admin = Address::generate(&env);
+    let id = env.register(crate::ReputationContract {}, ());
+    let client = crate::ReputationContractClient::new(&env, &id);
+
+    assert!(client.try_initialize(&admin, &Address::generate(&env)).is_err());
+}

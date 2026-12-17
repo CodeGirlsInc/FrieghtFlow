@@ -19,6 +19,7 @@ pub struct IdentityContract;
 impl IdentityContract {
     /// One-time initialization — sets the admin.
     pub fn initialize(env: Env, admin: Address) -> Result<(), IdentityError> {
+        admin.require_auth();
         if env.storage().instance().has(&DataKey::Admin) {
             return Err(IdentityError::AlreadyInitialized);
         }

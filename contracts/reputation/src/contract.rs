@@ -24,6 +24,7 @@ impl ReputationContract {
         admin: Address,
         authorized_contract: Address,
     ) -> Result<(), ReputationError> {
+        admin.require_auth();
         if env.storage().instance().has(&DataKey::Admin) {
             return Err(ReputationError::AlreadyInitialized);
         }

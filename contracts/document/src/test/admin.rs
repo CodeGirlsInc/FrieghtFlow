@@ -68,3 +68,13 @@ fn test_set_shipment_contract_succeeds_when_unpaused() {
     // Must not panic — contract is unpaused at this point.
     ctx.client.set_shipment_contract(&new_shipment);
 }
+
+#[test]
+fn test_initialize_without_admin_auth_fails() {
+    let env = soroban_sdk::Env::default();
+    let admin = Address::generate(&env);
+    let id = env.register(crate::DocumentContract {}, ());
+    let client = crate::DocumentContractClient::new(&env, &id);
+
+    assert!(client.try_initialize(&admin, &Address::generate(&env)).is_err());
+}

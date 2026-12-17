@@ -18,6 +18,7 @@ pub struct ShipmentContract;
 impl ShipmentContract {
     /// One-time setup.
     pub fn initialize(env: Env, admin: Address) -> Result<(), ShipmentError> {
+        admin.require_auth();
         if env.storage().instance().has(&DataKey::Admin) {
             return Err(ShipmentError::AlreadyInitialized);
         }

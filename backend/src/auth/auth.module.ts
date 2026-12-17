@@ -17,6 +17,9 @@ import { RefreshSessionService } from './refresh-session.service';
 import { TwoFactorLoginService } from './two-factor-login.service';
 import { TwoFactorController } from './two-factor.controller';
 
+import { WalletLinkController } from './wallet-link.controller';
+import { WalletLinkService } from './wallet-link.service';
+
 @Module({
   imports: [
     UsersModule,
@@ -59,12 +62,13 @@ import { TwoFactorController } from './two-factor.controller';
       }),
     }),
   ],
-  controllers: [AuthController, TwoFactorController],
+  controllers: [AuthController, TwoFactorController, WalletLinkController],
   providers: [
     AuthService,
     TwoFactorService,
     RefreshSessionService,
     TwoFactorLoginService,
+    WalletLinkService,
     JwtStrategy,
     LocalStrategy,
   ],

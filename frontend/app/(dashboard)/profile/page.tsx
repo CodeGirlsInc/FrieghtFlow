@@ -16,6 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from '../../../components/ui/card';
+import { WalletCard } from '../../../components/profile/WalletCard';
 import { useAuthStore } from '../../../stores/auth.store';
 import { updateProfile } from '../../../lib/api/auth.api';
 import { reviewsApi } from '../../../lib/api/reviews.api';
@@ -27,18 +28,9 @@ interface RatingSummary {
   totalReviews: number;
 }
 
-// Stellar public key: starts with G, 56 chars, base32
-const STELLAR_RE = /^G[A-Z2-7]{55}$/;
-
 const schema = z.object({
   firstName: z.string().min(1, 'First name is required').max(50),
   lastName: z.string().min(1, 'Last name is required').max(50),
-  walletAddress: z
-    .string()
-    .optional()
-    .refine((v) => !v || STELLAR_RE.test(v), {
-      message: 'Invalid Stellar address (must start with G and be 56 characters)',
-    }),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -57,7 +49,7 @@ export default function ProfilePage() {
     register,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting, isDirty, dirtyFields },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm<FormData>({ resolver: zodResolver(schema) });
 
   useEffect(() => {
@@ -91,7 +83,6 @@ export default function ProfilePage() {
       reset({
         firstName: user.firstName,
         lastName: user.lastName,
-        walletAddress: user.walletAddress ?? '',
       });
     }
   }, [user, reset]);
@@ -101,15 +92,11 @@ export default function ProfilePage() {
       const updated = await updateProfile({
         firstName: data.firstName,
         lastName: data.lastName,
-        walletAddress: dirtyFields.walletAddress
-          ? data.walletAddress || null
-          : undefined,
       });
       setUser(updated);
       reset({
         firstName: updated.firstName,
         lastName: updated.lastName,
-        walletAddress: updated.walletAddress ?? '',
       });
       toast.success('Profile updated successfully!');
     } catch (err: unknown) {
@@ -215,7 +202,7 @@ export default function ProfilePage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Personal information</CardTitle>
-            <CardDescription>Update your name and wallet address.</CardDescription>
+            <CardDescription>Update your name.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
@@ -245,24 +232,6 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="walletAddress">
-                Stellar wallet address{' '}
-                <span className="text-muted-foreground font-normal">(optional)</span>
-              </Label>
-              <Input
-                id="walletAddress"
-                placeholder="G..."
-                autoComplete="off"
-                {...register('walletAddress')}
-              />
-              {errors.walletAddress && (
-                <p className="text-sm text-destructive">{errors.walletAddress.message}</p>
-              )}
-              <p className="text-xs text-muted-foreground">
-                Link your Stellar wallet for on-chain contract interactions.
-              </p>
-            </div>
           </CardContent>
           <CardFooter>
             <Button type="submit" disabled={isSubmitting || !isDirty}>
@@ -271,6 +240,8 @@ export default function ProfilePage() {
           </CardFooter>
         </Card>
       </form>
+
+      <WalletCard user={user} onChange={setUser} />
     </div>
   );
 }
