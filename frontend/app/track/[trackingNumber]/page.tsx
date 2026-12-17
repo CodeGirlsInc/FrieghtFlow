@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { shipmentApi } from '../../../lib/api/shipment.api';
-import { PublicStatusTimeline } from '../../../components/shipment/status-timeline';
-import { StatusBadge } from '../../../components/shipment/status-badge';
+import { PublicStatusTimeline } from '../../../components/shipments/status-timeline';
+import { StatusBadge } from '../../../components/shipments/status-badge';
 import { ShipmentStatus, type PublicShipmentTracking } from '../../../types/shipment.types';
 
 const POLL_INTERVAL_MS = 60_000;

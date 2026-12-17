@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { Eye, FileText, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Shipment, ShipmentStatus, ShipmentStatusHistory } from '../../../../types/shipment.types';
@@ -12,8 +13,8 @@ import { paymentApi } from '../../../../lib/api/payments.api';
 import { formatMoney } from '../../../../lib/format/currency';
 import { onShipmentEvent } from '../../../../lib/shipment-events';
 import { useAuthStore } from '../../../../stores/auth.store';
-import { StatusBadge } from '../../../../components/shipment/status-badge';
-import { StatusTimeline } from '../../../../components/shipment/status-timeline';
+import { StatusBadge } from '../../../../components/shipments/status-badge';
+import { StatusTimeline } from '../../../../components/shipments/status-timeline';
 import { SubmitReviewForm } from '../../../../components/reviews/SubmitReviewForm';
 import { DocumentUploadModal } from '../../../../components/documents/DocumentUploadModal';
 import { DocumentViewer } from '../../../../components/documents/DocumentViewer';
@@ -25,6 +26,10 @@ import {
   documentsApi,
   type DocumentMetadata,
 } from '../../../../lib/api/documents.api';
+
+const ShipmentMap = dynamic(() => import('../../../../components/shipments/ShipmentMap'), {
+  ssr: false,
+});
 
 /**
  * Cap on a free-text reason/note. The backend (`CancelBody`/`ResolveDisputeBody`
@@ -359,6 +364,24 @@ export default function ShipmentDetailPage() {
                   <span className="text-muted-foreground">Price</span>
                   <p className="font-semibold text-foreground">{formattedPrice}</p>
                 </div>
+                {shipment.listedPrice != null && Number(shipment.listedPrice) !== Number(shipment.price) && (
+                  <div>
+                    <span className="text-muted-foreground">Listed price</span>
+                    <p className="font-medium">{formatMoney(shipment.listedPrice, shipment.currency)}</p>
+                  </div>
+                )}
+                {shipment.isInsured && shipment.insurancePremium != null && (
+                  <div>
+                    <span className="text-muted-foreground">Insurance premium</span>
+                    <p className="font-medium">{formatMoney(shipment.insurancePremium, shipment.currency)}</p>
+                  </div>
+                )}
+                {Number(shipment.cancellationFee) > 0 && (
+                  <div>
+                    <span className="text-muted-foreground">Cancellation fee</span>
+                    <p className="font-medium">{formatMoney(Number(shipment.cancellationFee), shipment.currency)}</p>
+                  </div>
+                )}
               </div>
               {shipment.notes && (
                 <p className="text-muted-foreground italic text-sm border-t pt-2">
@@ -367,6 +390,8 @@ export default function ShipmentDetailPage() {
               )}
             </CardContent>
           </Card>
+
+          <ShipmentMap origin={shipment.origin} destination={shipment.destination} />
 
           <Card>
             <CardHeader>
