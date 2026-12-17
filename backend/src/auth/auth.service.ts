@@ -246,6 +246,10 @@ export class AuthService {
     userId: string,
     dto: UpdateProfileDto,
   ): Promise<Omit<User, 'passwordHash' | 'refreshToken'>> {
+    // A new address needs a signature (POST /auth/wallet/verify); null unlinks.
+    if (dto.walletAddress) {
+      throw new BadRequestException('Connect your wallet to set a wallet address');
+    }
     await this.usersService.update(userId, dto);
     const updated = await this.usersService.findOne(userId);
     const { passwordHash: _ph, refreshToken: _rt, ...safeUser } = updated;

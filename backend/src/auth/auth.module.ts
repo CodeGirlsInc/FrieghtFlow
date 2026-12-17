@@ -13,6 +13,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { TwoFactorOtp } from './entities/two-factor-otp.entity';
 import { TwoFactorService } from './two-factor.service';
 
+import { WalletLinkController } from './wallet-link.controller';
+import { WalletLinkService } from './wallet-link.service';
+
 @Module({
   imports: [
     UsersModule,
@@ -55,10 +58,11 @@ import { TwoFactorService } from './two-factor.service';
       }),
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, WalletLinkController],
   providers: [
     AuthService,
     TwoFactorService,
+    WalletLinkService,
     JwtStrategy,
     LocalStrategy,
   ],

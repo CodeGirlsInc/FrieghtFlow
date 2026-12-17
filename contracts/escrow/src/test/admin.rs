@@ -79,3 +79,13 @@ fn test_set_token_contract_blocked_when_paused() {
     let result = ctx.client.try_set_token_contract(&new_token);
     assert_eq!(result, Err(Ok(EscrowError::Paused)));
 }
+
+#[test]
+fn test_initialize_without_admin_auth_fails() {
+    let env = soroban_sdk::Env::default();
+    let admin = Address::generate(&env);
+    let id = env.register(crate::EscrowContract {}, ());
+    let client = crate::EscrowContractClient::new(&env, &id);
+
+    assert!(client.try_initialize(&admin, &Address::generate(&env)).is_err());
+}

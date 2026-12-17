@@ -24,6 +24,7 @@ impl DocumentContract {
         admin: Address,
         shipment_contract: Address,
     ) -> Result<(), DocumentError> {
+        admin.require_auth();
         if env.storage().instance().has(&DataKey::Admin) {
             return Err(DocumentError::AlreadyInitialized);
         }

@@ -22,6 +22,7 @@ impl EscrowContract {
         admin: Address,
         token_contract: Address,
     ) -> Result<(), EscrowError> {
+        admin.require_auth();
         if env.storage().instance().has(&DataKey::Admin) {
             return Err(EscrowError::AlreadyInitialized);
         }
