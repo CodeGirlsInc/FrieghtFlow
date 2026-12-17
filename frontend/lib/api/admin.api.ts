@@ -37,6 +37,7 @@ export interface PaginatedAdminShipments {
 }
 
 export interface QueryUsersParams {
+  search?: string;
   role?: UserRole;
   isActive?: boolean;
   page?: number;

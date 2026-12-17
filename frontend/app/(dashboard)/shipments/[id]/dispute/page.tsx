@@ -6,17 +6,7 @@ import { toast } from 'sonner';
 import { apiClient } from '../../../../../lib/api/client';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../../components/ui/card';
 import { Button } from '../../../../../components/ui/button';
-
-interface Dispute {
-  id: string;
-  shipmentId: string;
-  reason: string;
-  status: 'open' | 'resolved' | 'closed';
-  evidenceUrls?: string[];
-  resolutionNotes?: string;
-  createdAt: string;
-  resolvedAt?: string;
-}
+import type { Dispute } from '../../../../../types/dispute.types';
 
 interface HistoryEntry {
   id: string;

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useAuthStore } from '../../../../stores/auth.store';
 import { adminApi, PaginatedUsers } from '../../../../lib/api/admin.api';
@@ -30,7 +29,6 @@ const STATUS_OPTIONS: { label: string; value: boolean | 'all' }[] = [
 ];
 
 export default function AdminUsersPage() {
-  const router = useRouter();
   const { user: currentUser } = useAuthStore();
   const [result, setResult] = useState<PaginatedUsers | null>(null);
   const [loading, setLoading] = useState(true);
@@ -39,16 +37,29 @@ export default function AdminUsersPage() {
   const [page, setPage] = useState(1);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
+  const [query, setQuery] = useState(() =>
+    typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('search') ?? ''),
+  );
+  const [search, setSearch] = useState(query.trim());
+
   useEffect(() => {
-    if (currentUser && currentUser.role !== 'admin') {
-      router.replace('/dashboard');
-    }
-  }, [currentUser, router]);
+    if (query.trim() === search) return;
+    const timer = setTimeout(() => {
+      setSearch(query.trim());
+      setPage(1);
+      const url = new URL(window.location.href);
+      if (query.trim()) url.searchParams.set('search', query.trim());
+      else url.searchParams.delete('search');
+      window.history.replaceState(window.history.state, '', url);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, search]);
 
   const load = useCallback(() => {
     setLoading(true);
     adminApi
       .listUsers({
+        search: search || undefined,
         role: roleFilter === 'all' ? undefined : roleFilter,
         isActive: statusFilter === 'all' ? undefined : statusFilter,
         page,
@@ -57,7 +68,7 @@ export default function AdminUsersPage() {
       .then(setResult)
       .catch(() => toast.error('Failed to load users'))
       .finally(() => setLoading(false));
-  }, [roleFilter, statusFilter, page]);
+  }, [search, roleFilter, statusFilter, page]);
 
   useEffect(() => {
     if (!currentUser || currentUser.role !== 'admin') return;
@@ -107,6 +118,14 @@ export default function AdminUsersPage() {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3">
+        <input
+          type="search"
+          aria-label="Search users"
+          placeholder="Search name or email"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="rounded-md border border-border bg-background px-3 py-1.5 text-sm"
+        />
         <div className="flex gap-1 border border-border rounded-md overflow-hidden">
           {ROLE_OPTIONS.map((opt) => (
             <button

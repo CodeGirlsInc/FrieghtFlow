@@ -9,18 +9,7 @@ import { apiClient } from '../../../../lib/api/client';
 import { reviewsApi } from '../../../../lib/api/reviews.api';
 import { Button } from '../../../../components/ui/button';
 import { Skeleton } from '../../../../components/ui/skeleton';
-
-interface CarrierProfile {
-  id: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  createdAt: string;
-  completedShipments: number;
-  averageRating: number;
-  certifications: string[];
-  bio?: string;
-}
+import type { CarrierProfile } from '../../../../types/carrier.types';
 
 function StarRating({ rating }: { rating: number }) {
   return (
