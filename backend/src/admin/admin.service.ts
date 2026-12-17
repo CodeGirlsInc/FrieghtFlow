@@ -5,7 +5,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { FindOptionsWhere, ILike, Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import { Shipment } from '../shipments/entities/shipment.entity';
 import { ShipmentStatus } from '../common/enums/shipment-status.enum';
@@ -140,16 +140,25 @@ export class AdminService {
   // ── Users ────────────────────────────────────────────────────────────────────
 
   async listUsers(query: QueryUsersDto): Promise<PaginatedUsers> {
-    const { page = 1, limit = 20, role, isActive } = query;
+    const { page = 1, limit = 20, role, isActive, isEmailVerified, search, sort } = query;
     const skip = (page - 1) * limit;
 
-    const where: Partial<Pick<User, 'role' | 'isActive'>> = {};
-    if (role !== undefined) where.role = role;
-    if (isActive !== undefined) where.isActive = isActive;
+    const base: FindOptionsWhere<User> = {};
+    if (role !== undefined) base.role = role;
+    if (isActive !== undefined) base.isActive = isActive;
+    if (isEmailVerified !== undefined) base.isEmailVerified = isEmailVerified;
+
+    // Escape LIKE wildcards so a search for '50%' is literal.
+    const term = search?.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
+    const where = term
+      ? (['email', 'firstName', 'lastName'] as const).map(
+          (field) => ({ ...base, [field]: ILike(`%${term}%`) }) as FindOptionsWhere<User>,
+        )
+      : base;
 
     const [data, total] = await this.userRepo.findAndCount({
       where,
-      order: { createdAt: 'DESC' },
+      order: { createdAt: sort === 'createdAt:asc' ? 'ASC' : 'DESC' },
       skip,
       take: limit,
     });
