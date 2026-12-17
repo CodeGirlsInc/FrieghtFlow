@@ -720,9 +720,7 @@ export class ShipmentsService {
 
     await this.paymentsService.assertFundedForPickup(shipmentId);
 
-    shipment.status = ShipmentStatus.IN_TRANSIT;
-    const saved = await this.shipmentRepo.save(shipment);
-    await this.recordHistory(
+    const saved = await this.transitionAtomically(
       shipmentId,
       ShipmentStatus.ACCEPTED,
       ShipmentStatus.IN_TRANSIT,
@@ -749,14 +747,12 @@ export class ShipmentsService {
       carrier.role,
     );
 
-    shipment.status = ShipmentStatus.DELIVERED;
-    shipment.actualDeliveryDate = new Date();
-    const saved = await this.shipmentRepo.save(shipment);
-    await this.recordHistory(
+    const saved = await this.transitionAtomically(
       shipmentId,
       ShipmentStatus.IN_TRANSIT,
       ShipmentStatus.DELIVERED,
       carrier.id,
+      { actualDeliveryDate: new Date() },
     );
     this.eventEmitter.emit(
       SHIPMENT_DELIVERED,
@@ -777,10 +773,10 @@ export class ShipmentsService {
       shipper.role,
     );
 
+    // Release is idempotent (a RELEASED payment is a no-op), so a retry after
+    // a failed save below completes the shipment instead of erroring.
     await this.paymentsService.releaseEscrowForShipment(shipmentId);
-    shipment.status = ShipmentStatus.COMPLETED;
-    const saved = await this.shipmentRepo.save(shipment);
-    await this.recordHistory(
+    const saved = await this.transitionAtomically(
       shipmentId,
       ShipmentStatus.DELIVERED,
       ShipmentStatus.COMPLETED,
@@ -791,6 +787,41 @@ export class ShipmentsService {
       new ShipmentEvent(saved, shipper.id),
     );
     return saved;
+  }
+
+  /**
+   * Conditional status update plus history row in one transaction. Only the
+   * request that wins the `WHERE status = from` race proceeds; others get 409.
+   */
+  private async transitionAtomically(
+    shipmentId: string,
+    from: ShipmentStatus,
+    to: ShipmentStatus,
+    changedById: string,
+    extra: Partial<Shipment> = {},
+  ): Promise<Shipment> {
+    return this.shipmentRepo.manager.transaction(async (manager) => {
+      const result = await manager.update(
+        Shipment,
+        { id: shipmentId, status: from },
+        { ...extra, status: to },
+      );
+      if (result.affected !== 1) {
+        throw new ConflictException(
+          `Shipment is no longer in ${from} status`,
+        );
+      }
+      await manager.save(
+        this.historyRepo.create({
+          shipmentId,
+          fromStatus: from,
+          toStatus: to,
+          changedById,
+          reason: null,
+        }),
+      );
+      return manager.findOneOrFail(Shipment, { where: { id: shipmentId } });
+    });
   }
 
   /**

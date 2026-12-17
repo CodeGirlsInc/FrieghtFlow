@@ -172,6 +172,7 @@ export class PaymentsService {
         message: 'Shipment has no payment escrow to release',
       });
     }
+    if (payment.status === PaymentStatus.RELEASED) return;
     if (payment.status !== PaymentStatus.FUNDED) {
       throw new ConflictException({
         code: 'ESCROW_NOT_FUNDED',
@@ -317,11 +318,10 @@ export class PaymentsService {
   }
 
   private async generateNextOnChainId(): Promise<number> {
-    const result = await this.paymentRepo
-      .createQueryBuilder('payment')
-      .select('COALESCE(MAX(payment.on_chain_shipment_id), 0) + 1', 'next_id')
-      .getRawOne<{ next_id: string }>();
-    return Number(result?.next_id ?? 1);
+    const rows: Array<{ next_id: string }> = await this.paymentRepo.query(
+      `SELECT nextval('payments_on_chain_shipment_id_seq') AS next_id`,
+    );
+    return Number(rows[0].next_id);
   }
 
   // ── Funding (issue #1276) ────────────────────────────────────────────────
