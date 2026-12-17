@@ -380,7 +380,12 @@ export class DocumentsService {
 
   // ── List ─────────────────────────────────────────────────────────────────────
 
-  async listByShipment(shipmentId: string, user: User): Promise<Document[]> {
+  async listByShipment(
+    shipmentId: string,
+    user: User,
+    page = 1,
+    limit = 100,
+  ): Promise<Document[]> {
     const shipment = await this.getShipmentOrThrow(shipmentId);
     this.assertIsParty(shipment, user);
 
@@ -388,6 +393,8 @@ export class DocumentsService {
       where: { shipmentId },
       relations: ['uploader'],
       order: { createdAt: 'DESC' },
+      skip: (Math.max(page, 1) - 1) * Math.min(limit, 100),
+      take: Math.min(limit, 100),
     });
   }
 
@@ -423,7 +430,9 @@ export class DocumentsService {
     const doc = await this.findOne(id, user);
     const filePath = this.resolveStoredPath(doc.storedName);
 
-    if (!fs.existsSync(filePath)) {
+    try {
+      await fs.promises.access(filePath);
+    } catch {
       throw new NotFoundException('File not found on server');
     }
 

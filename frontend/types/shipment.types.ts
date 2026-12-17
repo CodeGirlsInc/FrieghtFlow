@@ -25,6 +25,10 @@ export interface Shipment {
   price: number;
   currency: string;
   status: ShipmentStatus;
+  isInsured?: boolean;
+  insurancePremium?: number | null;
+  listedPrice?: number | null;
+  cancellationFee?: number | null;
   notes: string | null;
   pickupDate: string | null;
   estimatedDeliveryDate: string | null;
@@ -80,6 +84,7 @@ export interface CreateShipmentPayload {
   notes?: string;
   pickupDate?: string;
   estimatedDeliveryDate?: string;
+  isInsured?: boolean;
 }
 
 export interface QueryShipmentParams {

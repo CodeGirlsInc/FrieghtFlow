@@ -194,6 +194,8 @@ describe('CarrierCertificationsService', () => {
       expect(certificationRepo.find).toHaveBeenCalledWith({
         where: { carrierId: 'carrier-uuid-1' },
         order: { createdAt: 'DESC' },
+        skip: 0,
+        take: 100,
       });
       expect(result[0].isVerified).toBe(true);
       expect(certificationRepo.save).not.toHaveBeenCalled();

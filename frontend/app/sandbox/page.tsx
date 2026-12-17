@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation';
 import { SandboxTabs } from './components/SandboxTabs';
 import type { ShipmentStep } from './components/ShipmentStepper';
 import type { CarrierQuote } from './components/QuoteComparisonTable';
@@ -187,6 +188,12 @@ const COST_DEMOS: { title: string; breakdown: CostItem[]; currency?: string }[] 
 ];
 
 export default function SandboxPage() {
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PUBLIC_ENABLE_SANDBOX !== 'true'
+  ) {
+    notFound();
+  }
   return (
     <main className="min-h-screen bg-gray-50 px-6 py-12">
       <div className="mx-auto max-w-5xl">

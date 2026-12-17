@@ -31,6 +31,7 @@ import {
   forgotPasswordTracker,
 } from './common/throttler-trackers';
 import { appConfigValidationSchema } from './config/app-config.validation';
+import { AppLoggerModule } from './logger/logger.module';
 
 const throttlerErrorMessage = (context: ExecutionContext): string => {
   const request = context.switchToHttp().getRequest<{ method?: string }>();
@@ -53,7 +54,7 @@ const throttlerErrorMessage = (context: ExecutionContext): string => {
       isGlobal: true,
       validationSchema: appConfigValidationSchema,
       validationOptions: {
-        allowUnknown: false,
+        allowUnknown: true,
         abortEarly: false,
       },
     }),
@@ -97,7 +98,7 @@ const throttlerErrorMessage = (context: ExecutionContext): string => {
         port: +configService.get('DATABASE_PORT'),
         host: configService.get('DATABASE_HOST'),
         autoLoadEntities: true,
-        synchronize: configService.get('NODE_ENV') !== 'production',
+        synchronize: false,
       }),
     }),
     UsersModule,
@@ -116,6 +117,7 @@ const throttlerErrorMessage = (context: ExecutionContext): string => {
     PaymentsModule,
     StellarModule,
     HealthModule,
+    AppLoggerModule,
   ],
   controllers: [AppController],
   providers: [

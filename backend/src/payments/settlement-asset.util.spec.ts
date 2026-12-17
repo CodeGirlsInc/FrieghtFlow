@@ -47,4 +47,20 @@ describe('priceToBaseUnits', () => {
       'Unsupported settlement asset: USDT',
     );
   });
+
+  it('is exact for values above 2^53 base units', () => {
+    expect(priceToBaseUnits('999999999999.99')).toBe(
+      9_999_999_999_999_900_000n,
+    );
+  });
+
+  it('accepts 0, 1 and 2 decimal place strings', () => {
+    expect(priceToBaseUnits('5')).toBe(50_000_000n);
+    expect(priceToBaseUnits('5.5')).toBe(55_000_000n);
+    expect(priceToBaseUnits('5.25')).toBe(52_500_000n);
+  });
+
+  it('rejects more than 7 fractional digits', () => {
+    expect(() => priceToBaseUnits('1.12345678')).toThrow('fractional digits');
+  });
 });

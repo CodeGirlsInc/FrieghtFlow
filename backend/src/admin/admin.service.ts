@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, ILike, Repository } from 'typeorm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { User } from '../users/entities/user.entity';
 import { Shipment } from '../shipments/entities/shipment.entity';
 import { ShipmentStatus } from '../common/enums/shipment-status.enum';
@@ -135,6 +136,7 @@ export class AdminService {
     @InjectRepository(Payment)
     private readonly paymentRepo: Repository<Payment>,
     private readonly stellarContractService: StellarContractService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   // ── Users ────────────────────────────────────────────────────────────────────
@@ -182,7 +184,8 @@ export class AdminService {
     if (!user.isActive) {
       throw new BadRequestException('User is already inactive');
     }
-    await this.userRepo.update(id, { isActive: false });
+    await this.userRepo.update(id, { isActive: false, refreshToken: null });
+    this.eventEmitter.emit('user.deactivated', { userId: id });
     return this.findUser(id);
   }
 

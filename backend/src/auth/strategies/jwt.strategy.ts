@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Request } from 'express';
+import { OnEvent } from '@nestjs/event-emitter';
 import { UsersService } from '../../users/users.service';
 import { User } from '../../users/entities/user.entity';
 
@@ -37,15 +38,15 @@ export function extractJwtFromRequest(request: Request): string | null {
   return bearerToken ?? extractCookie(request, 'auth_token');
 }
 
-/** How long a successful user lookup is reused, in milliseconds. */
-const USER_CACHE_TTL_MS = Number(process.env.JWT_USER_CACHE_TTL_MS ?? 15_000);
-
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   private readonly userCache = new Map<
     string,
     { user: User; expiresAt: number }
   >();
+
+  /** How long a successful user lookup is reused, in milliseconds. */
+  private readonly userCacheTtlMs: number;
 
   constructor(
     private readonly configService: ConfigService,
@@ -56,11 +57,19 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       ignoreExpiration: false,
       secretOrKey: configService.get<string>('JWT_SECRET') || '',
     });
+    this.userCacheTtlMs = Number(
+      configService.get('JWT_USER_CACHE_TTL_MS', 15_000),
+    );
   }
 
   /** Drops the cached lookup so a deactivation takes effect immediately. */
   invalidateUser(userId: string): void {
     this.userCache.delete(userId);
+  }
+
+  @OnEvent('user.deactivated')
+  onUserDeactivated(payload: { userId: string }): void {
+    this.invalidateUser(payload.userId);
   }
 
   async validate(payload: JwtPayload) {
@@ -75,10 +84,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       this.userCache.delete(payload.sub);
       throw new UnauthorizedException('User is not active or does not exist');
     }
-    if (USER_CACHE_TTL_MS > 0) {
+    if (this.userCacheTtlMs > 0) {
       this.userCache.set(payload.sub, {
         user,
-        expiresAt: now + USER_CACHE_TTL_MS,
+        expiresAt: now + this.userCacheTtlMs,
       });
     }
     return user;
