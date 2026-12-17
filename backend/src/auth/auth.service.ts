@@ -167,7 +167,7 @@ export class AuthService {
       }
       const user = await this.usersService.findByEmail(baseUser.email);
 
-      if (!user || !user.refreshToken) {
+      if (!user || !user.isActive || !user.refreshToken) {
         throw new UnauthorizedException('Invalid refresh token');
       }
 

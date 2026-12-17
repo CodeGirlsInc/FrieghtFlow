@@ -37,6 +37,7 @@ import { UserRole } from '../common/enums/role.enum';
 import { User } from '../users/entities/user.entity';
 import { PaymentsService } from '../payments/payments.service';
 import { CancellationFeeService } from './cancellation-fee.service';
+import { calculateInsurancePremium } from './insurance-premium.util';
 import {
   normalizeTrackingNumber,
   isValidTrackingNumberFormat,
@@ -243,9 +244,10 @@ export class ShipmentsService {
   // ── CRUD ─────────────────────────────────────────────────────────────────────
 
   async create(shipperId: string, dto: CreateShipmentDto): Promise<Shipment> {
-    const insurancePremium = dto.isInsured
-      ? Math.round(dto.price * 0.015 * 100) / 100
-      : null;
+    const insurancePremium = calculateInsurancePremium(
+      dto.price,
+      !!dto.isInsured,
+    );
 
     const shipment = this.shipmentRepo.create({
       trackingNumber: this.generateTrackingNumber(),
@@ -327,9 +329,10 @@ export class ShipmentsService {
       await queryRunner.startTransaction();
 
       try {
-        const insurancePremium = shipmentDto.isInsured
-          ? Math.round(shipmentDto.price * 0.015 * 100) / 100
-          : null;
+        const insurancePremium = calculateInsurancePremium(
+          shipmentDto.price,
+          !!shipmentDto.isInsured,
+        );
 
         const shipment = this.shipmentRepo.create({
           trackingNumber: this.generateTrackingNumber(),

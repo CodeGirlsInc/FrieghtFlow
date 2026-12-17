@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Request } from 'express';
+import { OnEvent } from '@nestjs/event-emitter';
 import { UsersService } from '../../users/users.service';
 import { User } from '../../users/entities/user.entity';
 
@@ -64,6 +65,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   /** Drops the cached lookup so a deactivation takes effect immediately. */
   invalidateUser(userId: string): void {
     this.userCache.delete(userId);
+  }
+
+  @OnEvent('user.deactivated')
+  onUserDeactivated(payload: { userId: string }): void {
+    this.invalidateUser(payload.userId);
   }
 
   async validate(payload: JwtPayload) {
