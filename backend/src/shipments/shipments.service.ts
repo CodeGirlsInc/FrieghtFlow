@@ -37,6 +37,13 @@ import { UserRole } from '../common/enums/role.enum';
 import { User } from '../users/entities/user.entity';
 import { PaymentsService } from '../payments/payments.service';
 import { CancellationFeeService } from './cancellation-fee.service';
+import { calculateInsurancePremium } from './insurance-premium.util';
+import {
+  normalizeTrackingNumber,
+  isValidTrackingNumberFormat,
+} from './tracking-number.util';
+import { resolveToDate, fillDailyTrends } from './analytics.util';
+import { isFutureDate, isDeliveryAfterPickup } from './shipment-date.util';
 import {
   SHIPMENT_CREATED,
   SHIPMENT_ACCEPTED,
@@ -234,33 +241,13 @@ export class ShipmentsService {
     await this.historyRepo.save(entry);
   }
 
-  /** Saves a status change and its history row atomically. */
-  private async saveWithHistory(
-    shipment: Shipment,
-    fromStatus: ShipmentStatus,
-    changedById: string,
-  ): Promise<Shipment> {
-    await this.shipmentRepo.manager.transaction(async (manager) => {
-      await manager.save(shipment);
-      await manager.save(
-        this.historyRepo.create({
-          shipmentId: shipment.id,
-          fromStatus,
-          toStatus: shipment.status,
-          changedById,
-          reason: null,
-        }),
-      );
-    });
-    return shipment;
-  }
-
   // ── CRUD ─────────────────────────────────────────────────────────────────────
 
   async create(shipperId: string, dto: CreateShipmentDto): Promise<Shipment> {
-    const insurancePremium = dto.isInsured
-      ? Math.round(dto.price * 0.015 * 100) / 100
-      : null;
+    const insurancePremium = calculateInsurancePremium(
+      dto.price,
+      !!dto.isInsured,
+    );
 
     const shipment = this.shipmentRepo.create({
       trackingNumber: this.generateTrackingNumber(),
@@ -285,6 +272,25 @@ export class ShipmentsService {
         ? new Date(dto.estimatedDeliveryDate)
         : null,
     });
+
+    if (shipment.estimatedDeliveryDate) {
+      if (!isFutureDate(new Date(shipment.estimatedDeliveryDate))) {
+        throw new BadRequestException(
+          'estimatedDeliveryDate must be in the future',
+        );
+      }
+      if (
+        shipment.pickupDate &&
+        !isDeliveryAfterPickup(
+          new Date(shipment.pickupDate),
+          new Date(shipment.estimatedDeliveryDate),
+        )
+      ) {
+        throw new BadRequestException(
+          'estimatedDeliveryDate must not be before pickupDate',
+        );
+      }
+    }
 
     const saved = await this.shipmentRepo.save(shipment);
     await this.recordHistory(
@@ -323,9 +329,10 @@ export class ShipmentsService {
       await queryRunner.startTransaction();
 
       try {
-        const insurancePremium = shipmentDto.isInsured
-          ? Math.round(shipmentDto.price * 0.015 * 100) / 100
-          : null;
+        const insurancePremium = calculateInsurancePremium(
+          shipmentDto.price,
+          !!shipmentDto.isInsured,
+        );
 
         const shipment = this.shipmentRepo.create({
           trackingNumber: this.generateTrackingNumber(),
@@ -553,7 +560,11 @@ export class ShipmentsService {
    * Public tracking view: status and route only. The full shipment (price,
    * cargo description, notes, party records) is never returned here.
    */
-  async findByTracking(trackingNumber: string) {
+  async findByTracking(rawTrackingNumber: string) {
+    const trackingNumber = normalizeTrackingNumber(rawTrackingNumber);
+    if (!isValidTrackingNumberFormat(trackingNumber)) {
+      throw new BadRequestException('Invalid tracking number format');
+    }
     const shipment = await this.shipmentRepo.findOne({
       where: { trackingNumber },
     });
@@ -614,6 +625,23 @@ export class ShipmentsService {
       shipment.pickupDate = new Date(dto.pickupDate);
     if (dto.estimatedDeliveryDate !== undefined) {
       shipment.estimatedDeliveryDate = new Date(dto.estimatedDeliveryDate);
+      if (!isFutureDate(shipment.estimatedDeliveryDate)) {
+        throw new BadRequestException(
+          'estimatedDeliveryDate must be in the future',
+        );
+      }
+    }
+    if (
+      shipment.pickupDate &&
+      shipment.estimatedDeliveryDate &&
+      !isDeliveryAfterPickup(
+        new Date(shipment.pickupDate),
+        new Date(shipment.estimatedDeliveryDate),
+      )
+    ) {
+      throw new BadRequestException(
+        'estimatedDeliveryDate must not be before pickupDate',
+      );
     }
 
     return this.shipmentRepo.save(shipment);
@@ -695,8 +723,12 @@ export class ShipmentsService {
 
     await this.paymentsService.assertFundedForPickup(shipmentId);
 
-    shipment.status = ShipmentStatus.IN_TRANSIT;
-    const saved = await this.saveWithHistory(shipment, ShipmentStatus.ACCEPTED, carrier.id);
+    const saved = await this.transitionAtomically(
+      shipmentId,
+      ShipmentStatus.ACCEPTED,
+      ShipmentStatus.IN_TRANSIT,
+      carrier.id,
+    );
     this.eventEmitter.emit(
       SHIPMENT_IN_TRANSIT,
       new ShipmentEvent(saved, carrier.id),
@@ -718,9 +750,13 @@ export class ShipmentsService {
       carrier.role,
     );
 
-    shipment.status = ShipmentStatus.DELIVERED;
-    shipment.actualDeliveryDate = new Date();
-    const saved = await this.saveWithHistory(shipment, ShipmentStatus.IN_TRANSIT, carrier.id);
+    const saved = await this.transitionAtomically(
+      shipmentId,
+      ShipmentStatus.IN_TRANSIT,
+      ShipmentStatus.DELIVERED,
+      carrier.id,
+      { actualDeliveryDate: new Date() },
+    );
     this.eventEmitter.emit(
       SHIPMENT_DELIVERED,
       new ShipmentEvent(saved, carrier.id),
@@ -740,14 +776,55 @@ export class ShipmentsService {
       shipper.role,
     );
 
+    // Release is idempotent (a RELEASED payment is a no-op), so a retry after
+    // a failed save below completes the shipment instead of erroring.
     await this.paymentsService.releaseEscrowForShipment(shipmentId);
-    shipment.status = ShipmentStatus.COMPLETED;
-    const saved = await this.saveWithHistory(shipment, ShipmentStatus.DELIVERED, shipper.id);
+    const saved = await this.transitionAtomically(
+      shipmentId,
+      ShipmentStatus.DELIVERED,
+      ShipmentStatus.COMPLETED,
+      shipper.id,
+    );
     this.eventEmitter.emit(
       SHIPMENT_COMPLETED,
       new ShipmentEvent(saved, shipper.id),
     );
     return saved;
+  }
+
+  /**
+   * Conditional status update plus history row in one transaction. Only the
+   * request that wins the `WHERE status = from` race proceeds; others get 409.
+   */
+  private async transitionAtomically(
+    shipmentId: string,
+    from: ShipmentStatus,
+    to: ShipmentStatus,
+    changedById: string,
+    extra: Partial<Shipment> = {},
+  ): Promise<Shipment> {
+    return this.shipmentRepo.manager.transaction(async (manager) => {
+      const result = await manager.update(
+        Shipment,
+        { id: shipmentId, status: from },
+        { ...extra, status: to },
+      );
+      if (result.affected !== 1) {
+        throw new ConflictException(
+          `Shipment is no longer in ${from} status`,
+        );
+      }
+      await manager.save(
+        this.historyRepo.create({
+          shipmentId,
+          fromStatus: from,
+          toStatus: to,
+          changedById,
+          reason: null,
+        }),
+      );
+      return manager.findOneOrFail(Shipment, { where: { id: shipmentId } });
+    });
   }
 
   /**
@@ -909,12 +986,12 @@ export class ShipmentsService {
     if (query.from && query.to) {
       qb.andWhere('s.created_at BETWEEN :from AND :to', {
         from: new Date(query.from),
-        to: new Date(query.to),
+        to: resolveToDate(query.to),
       });
     } else if (query.from) {
       qb.andWhere('s.created_at >= :from', { from: new Date(query.from) });
     } else if (query.to) {
-      qb.andWhere('s.created_at <= :to', { to: new Date(query.to) });
+      qb.andWhere('s.created_at <= :to', { to: resolveToDate(query.to) });
     }
 
     // Counts by status
@@ -953,10 +1030,12 @@ export class ShipmentsService {
       .orderBy("DATE_TRUNC('day', s.created_at)", 'ASC')
       .getRawMany<{ day: string; count: string }>();
 
-    const dailyTrends = dailyRows.map(({ day, count }) => ({
-      date: new Date(day).toISOString().slice(0, 10),
-      count: Number(count),
-    }));
+    const dailyTrends = fillDailyTrends(
+      dailyRows.map(({ day, count }) => ({
+        date: new Date(day).toISOString().slice(0, 10),
+        count: Number(count),
+      })),
+    );
 
     return { statusCounts, totalRevenue, dailyTrends };
   }

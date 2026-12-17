@@ -15,6 +15,11 @@ import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { User } from '../users/entities/user.entity';
 import { JwtPayload } from './strategies/jwt.strategy';
+import { RefreshSessionService } from './refresh-session.service';
+import {
+  TwoFactorChallenge,
+  TwoFactorLoginService,
+} from './two-factor-login.service';
 
 export interface AuthTokens {
   accessToken: string;
@@ -44,6 +49,8 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly mailerService: MailerService,
+    private readonly refreshSessions: RefreshSessionService,
+    private readonly twoFactorLogin: TwoFactorLoginService,
   ) {}
 
   async validateUser(email: string, password: string): Promise<User | null> {
@@ -91,16 +98,36 @@ export class AuthService {
 
     const tokens = await this.generateTokens(user);
     await this.usersService.updateRefreshToken(user.id, tokens.refreshToken);
+    await this.refreshSessions.create(user.id, tokens.refreshToken);
 
     return this.buildAuthResponse(user, tokens);
   }
 
-  async login(user: User): Promise<AuthResponse> {
+  async login(user: User): Promise<AuthResponse | TwoFactorChallenge> {
     if (!user.isActive) {
       throw new UnauthorizedException('Account is deactivated');
     }
+    const challenge = await this.twoFactorLogin.challengeIfRequired(user);
+    if (challenge) return challenge;
+    return this.issueSession(user);
+  }
+
+  async completeTwoFactorLogin(
+    challengeToken: string,
+    code: string,
+  ): Promise<AuthResponse> {
+    const userId = await this.twoFactorLogin.verify(challengeToken, code);
+    const user = await this.usersService.findOne(userId);
+    if (!user.isActive) {
+      throw new UnauthorizedException('Account is deactivated');
+    }
+    return this.issueSession(user);
+  }
+
+  private async issueSession(user: User): Promise<AuthResponse> {
     const tokens = await this.generateTokens(user);
     await this.usersService.updateRefreshToken(user.id, tokens.refreshToken);
+    await this.refreshSessions.create(user.id, tokens.refreshToken);
     return this.buildAuthResponse(user, tokens);
   }
 
@@ -115,13 +142,32 @@ export class AuthService {
     }
 
     const work = (async () => {
+      const session = await this.refreshSessions.findActive(
+        userId,
+        rawRefreshToken,
+      );
+      if (session) {
+        const sessionUser = await this.usersService.findOne(userId);
+        if (!sessionUser.isActive) {
+          throw new UnauthorizedException('Invalid refresh token');
+        }
+        const rotated = await this.generateTokens(sessionUser);
+        const ok = await this.refreshSessions.rotate(
+          session,
+          rotated.refreshToken,
+        );
+        if (!ok) {
+          throw new UnauthorizedException('Invalid refresh token');
+        }
+        return this.buildAuthResponse(sessionUser, rotated);
+      }
       const baseUser = await this.usersService.findOne(userId);
       if (!baseUser) {
         throw new UnauthorizedException('Invalid refresh token');
       }
       const user = await this.usersService.findByEmail(baseUser.email);
 
-      if (!user || !user.refreshToken) {
+      if (!user || !user.isActive || !user.refreshToken) {
         throw new UnauthorizedException('Invalid refresh token');
       }
 
@@ -148,8 +194,13 @@ export class AuthService {
     }
   }
 
-  async logout(userId: string): Promise<void> {
+  async logout(userId: string, refreshToken?: string): Promise<void> {
     await this.usersService.updateRefreshToken(userId, null);
+    if (refreshToken) {
+      await this.refreshSessions.revokeByToken(userId, refreshToken);
+    } else {
+      await this.refreshSessions.revokeAll(userId);
+    }
   }
 
   async verifyEmail(token: string): Promise<{ message: string }> {
@@ -235,6 +286,7 @@ export class AuthService {
     await this.usersService.clearResetToken(user.id);
     // Invalidate any existing sessions
     await this.usersService.updateRefreshToken(user.id, null);
+    await this.refreshSessions.revokeAll(user.id);
 
     return {
       message:
@@ -273,6 +325,7 @@ export class AuthService {
     await this.usersService.update(userId, { password: newPassword });
     // Invalidate all existing sessions so other devices are logged out
     await this.usersService.updateRefreshToken(userId, null);
+    await this.refreshSessions.revokeAll(userId);
 
     return { message: 'Password changed successfully. Please log in again.' };
   }

@@ -64,26 +64,10 @@ export const appConfigValidationSchema = Joi.object({
     then: Joi.required(),
     otherwise: Joi.optional(),
   }),
-  IDENTITY_CONTRACT_ADDRESS: Joi.string().when('SOROBAN_ENABLED', {
-    is: true,
-    then: Joi.required(),
-    otherwise: Joi.optional(),
-  }),
-  DOCUMENT_CONTRACT_ADDRESS: Joi.string().when('SOROBAN_ENABLED', {
-    is: true,
-    then: Joi.required(),
-    otherwise: Joi.optional(),
-  }),
-  SHIPMENT_CONTRACT_ADDRESS: Joi.string().when('SOROBAN_ENABLED', {
-    is: true,
-    then: Joi.required(),
-    otherwise: Joi.optional(),
-  }),
-  REPUTATION_CONTRACT_ADDRESS: Joi.string().when('SOROBAN_ENABLED', {
-    is: true,
-    then: Joi.required(),
-    otherwise: Joi.optional(),
-  }),
+  IDENTITY_CONTRACT_ADDRESS: Joi.string().optional(), // not read by any code yet
+  DOCUMENT_CONTRACT_ADDRESS: Joi.string().optional(), // not read by any code yet
+  SHIPMENT_CONTRACT_ADDRESS: Joi.string().optional(), // not read by any code yet
+  REPUTATION_CONTRACT_ADDRESS: Joi.string().optional(), // not read by any code yet
   TOKEN_CONTRACT_ADDRESS: Joi.string().when('SOROBAN_ENABLED', {
     is: true,
     then: Joi.required(),
@@ -94,10 +78,19 @@ export const appConfigValidationSchema = Joi.object({
     then: Joi.required(),
     otherwise: Joi.optional(),
   }),
+  JWT_USER_CACHE_TTL_MS: Joi.number().min(0).default(15_000),
+  APP_PUBLIC_URL: Joi.string().uri().optional(),
+  LOG_LEVEL: Joi.string().default('info'),
   ALLOW_TEST_SIGNING: Joi.boolean()
     .truthy('true')
     .falsy('false')
-    .default(false),
+    .default(false)
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.valid(false).messages({
+        'any.only': 'ALLOW_TEST_SIGNING cannot be enabled in production',
+      }),
+    }),
 }).custom((value, helpers) => {
   if (value.JWT_SECRET && value.JWT_REFRESH_SECRET && value.JWT_SECRET === value.JWT_REFRESH_SECRET) {
     return helpers.message({

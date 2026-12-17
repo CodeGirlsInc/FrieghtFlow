@@ -164,6 +164,8 @@ describe('ShipmentTemplateService', () => {
       expect(repo.find).toHaveBeenCalledWith({
         where: { userId: OWNER_ID },
         order: { createdAt: 'DESC' },
+        skip: 0,
+        take: 100,
       });
     });
   });
@@ -368,6 +370,8 @@ describe('ShipmentTemplateService', () => {
       expect(repo.find).toHaveBeenCalledWith({
         where: { userId: OWNER_ID },
         order: { createdAt: 'DESC' },
+        skip: 0,
+        take: 100,
       });
     });
   });
