@@ -12,7 +12,7 @@ import { ShipmentStatus, type Shipment, type ShipmentStatusHistory } from '../..
 import { Button } from '../../../../components/ui/button';
 import { Pagination } from '../../../../components/ui/pagination';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../components/ui/card';
-import { StatusTimeline } from '../../../../components/shipment/status-timeline';
+import { StatusTimeline } from '../../../../components/shipments/status-timeline';
 
 // Never throws on an unrecognised currency code — see lib/format/currency.ts.
 const fmt = (n: number, currency = 'USD') => formatMoney(n, currency);

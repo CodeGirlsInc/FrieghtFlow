@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { useAuthStore } from '../../../stores/auth.store';
 import { ShipmentStatus } from '../../../types/shipment.types';
-import { ShipmentCardGrid } from '../../../components/shipment/shipment-card-grid';
+import { ShipmentCardGrid } from '../../../components/shipments/shipment-card-grid';
 import { Button } from '../../../components/ui/button';
 import { toast } from 'sonner';
 import { apiClient } from '../../../lib/api/client';
