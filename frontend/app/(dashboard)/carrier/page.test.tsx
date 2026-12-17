@@ -35,6 +35,8 @@ jest.mock('../../../lib/api/shipment.api', () => ({
   },
 }));
 
+jest.mock('../../../components/carriers/earnings-panel', () => ({ EarningsPanel: () => null }));
+
 jest.mock('sonner', () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
 
 /** Mirrors AUTH_FETCH_TIMEOUT_MS in ./page. */

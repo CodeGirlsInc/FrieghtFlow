@@ -6,6 +6,7 @@ import { useForm, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
+import { TemplateBar } from '../../../../components/shipments/TemplateBar';
 import { AddressPicker } from '../../../../components/shipments/AddressPicker';
 import { shipmentApi } from '../../../../lib/api/shipment.api';
 import { formatMoney } from '../../../../lib/format/currency';
@@ -478,6 +479,30 @@ function NewShipmentForm() {
           })}
         </ol>
       </nav>
+
+      <TemplateBar
+        getFields={() => {
+          const v = getValues();
+          return {
+            origin: v.origin,
+            destination: v.destination,
+            cargoDescription: v.cargoDescription,
+            weightKg: Number(v.weightKg),
+            price: Number(v.price),
+            currency: v.currency,
+          };
+        }}
+        onApply={(t) => {
+          const fields = ['origin', 'destination', 'cargoDescription', 'weightKg', 'price', 'currency'] as const;
+          for (const field of fields) {
+            if (t[field] != null) {
+              setValue(field, (field === 'weightKg' || field === 'price' ? Number(t[field]) : t[field]) as never, {
+                shouldDirty: true,
+              });
+            }
+          }
+        }}
+      />
 
       <form onSubmit={handleSubmit(onSubmit)}>
         {/* Step 1 – Route */}
