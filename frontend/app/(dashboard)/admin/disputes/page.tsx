@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { EscrowActions } from '../../../../components/admin/EscrowActions';
 import { useAuthStore } from '../../../../stores/auth.store';
 import { adminApi } from '../../../../lib/api/admin.api';
 import { shipmentApi } from '../../../../lib/api/shipment.api';
@@ -197,6 +198,8 @@ function DisputeDetail({
                 )}
               </div>
             )}
+
+            <EscrowActions shipmentId={shipment.id} onDone={onResolved} />
 
             {/* Resolution actions */}
             <div className="flex gap-2 pt-2 border-t border-border">

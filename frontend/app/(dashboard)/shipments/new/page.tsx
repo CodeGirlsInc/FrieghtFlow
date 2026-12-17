@@ -6,6 +6,7 @@ import { useForm, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
+import { AddressPicker } from '../../../../components/shipments/AddressPicker';
 import { shipmentApi } from '../../../../lib/api/shipment.api';
 import { formatMoney } from '../../../../lib/format/currency';
 import { getErrorMessage } from '../../../../lib/api/client';
@@ -491,11 +492,13 @@ function NewShipmentForm() {
                 <Label htmlFor="origin">Origin *</Label>
                 <Input id="origin" placeholder="Lagos, Nigeria" {...register('origin')} />
                 {errors.origin && <p className="text-xs text-destructive">{errors.origin.message}</p>}
+                <AddressPicker label="Saved origin" onPick={(v) => setValue('origin', v, { shouldValidate: true, shouldDirty: true })} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="destination">Destination *</Label>
                 <Input id="destination" placeholder="Abuja, Nigeria" {...register('destination')} />
                 {errors.destination && <p className="text-xs text-destructive">{errors.destination.message}</p>}
+                <AddressPicker label="Saved destination" onPick={(v) => setValue('destination', v, { shouldValidate: true, shouldDirty: true })} />
               </div>
             </CardContent>
           </Card>

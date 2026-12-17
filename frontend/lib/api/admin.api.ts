@@ -124,6 +124,14 @@ export const adminApi = {
    * Admins must see the amount, currency and DB vs on-chain status before
    * resolving a dispute.
    */
+  releaseEscrow(shipmentId: string, reason: string): Promise<unknown> {
+    return apiClient(`/admin/escrow/${shipmentId}/release`, { method: 'POST', body: JSON.stringify({ reason }) });
+  },
+
+  refundEscrow(shipmentId: string, reason: string): Promise<unknown> {
+    return apiClient(`/admin/escrow/${shipmentId}/refund`, { method: 'POST', body: JSON.stringify({ reason }) });
+  },
+
   reconcileEscrow(shipmentId: string): Promise<ReconcileEscrowResult> {
     return apiClient<ReconcileEscrowResult>(`/admin/escrow/${shipmentId}/reconcile`);
   },
