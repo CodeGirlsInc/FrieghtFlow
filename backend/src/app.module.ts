@@ -31,6 +31,7 @@ import {
   forgotPasswordTracker,
 } from './common/throttler-trackers';
 import { appConfigValidationSchema } from './config/app-config.validation';
+import { AppLoggerModule } from './logger/logger.module';
 
 const throttlerErrorMessage = (context: ExecutionContext): string => {
   const request = context.switchToHttp().getRequest<{ method?: string }>();
@@ -116,6 +117,7 @@ const throttlerErrorMessage = (context: ExecutionContext): string => {
     PaymentsModule,
     StellarModule,
     HealthModule,
+    AppLoggerModule,
   ],
   controllers: [AppController],
   providers: [

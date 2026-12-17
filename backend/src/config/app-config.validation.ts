@@ -92,6 +92,9 @@ export const appConfigValidationSchema = Joi.object({
     then: Joi.required(),
     otherwise: Joi.optional(),
   }),
+  JWT_USER_CACHE_TTL_MS: Joi.number().min(0).default(15_000),
+  APP_PUBLIC_URL: Joi.string().uri().optional(),
+  LOG_LEVEL: Joi.string().default('info'),
   ALLOW_TEST_SIGNING: Joi.boolean()
     .truthy('true')
     .falsy('false')
