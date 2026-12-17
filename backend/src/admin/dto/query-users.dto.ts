@@ -5,6 +5,9 @@ import {
   IsInt,
   Min,
   Max,
+  IsIn,
+  IsString,
+  MaxLength,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
@@ -25,6 +28,25 @@ export class QueryUsersDto {
   })
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ description: 'Filter by email verification status' })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  isEmailVerified?: boolean;
+
+  @ApiPropertyOptional({ description: 'Case-insensitive match on email, first or last name' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+
+  @ApiPropertyOptional({ enum: ['createdAt:desc', 'createdAt:asc'] })
+  @IsOptional()
+  @IsIn(['createdAt:desc', 'createdAt:asc'])
+  sort?: 'createdAt:desc' | 'createdAt:asc';
 
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()

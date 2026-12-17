@@ -56,10 +56,16 @@ export class ShipmentTemplateService {
     }
   }
 
-  findAll(userId: string): Promise<ShipmentTemplate[]> {
+  findAll(
+    userId: string,
+    page = 1,
+    limit = 100,
+  ): Promise<ShipmentTemplate[]> {
     return this.templateRepo.find({
       where: { userId },
       order: { createdAt: 'DESC' },
+      skip: (Math.max(page, 1) - 1) * Math.min(limit, 100),
+      take: Math.min(limit, 100),
     });
   }
 

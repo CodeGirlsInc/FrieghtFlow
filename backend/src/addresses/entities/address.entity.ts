@@ -6,6 +6,7 @@ import {
   JoinColumn,
   CreateDateColumn,
   UpdateDateColumn,
+  Index,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 
@@ -18,6 +19,7 @@ export class Address {
   @JoinColumn({ name: 'user_id' })
   user: User;
 
+  @Index('IDX_addresses_user_id')
   @Column({ name: 'user_id' })
   userId: string;
 

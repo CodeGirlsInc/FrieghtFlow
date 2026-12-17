@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../components/ui/card';
+import { CarrierReviews } from '../../../../components/carriers/carrier-reviews';
+import { apiClient } from '../../../../lib/api/client';
+import { reviewsApi } from '../../../../lib/api/reviews.api';
 import { Button } from '../../../../components/ui/button';
 import { Skeleton } from '../../../../components/ui/skeleton';
 
@@ -17,14 +20,6 @@ interface CarrierProfile {
   averageRating: number;
   certifications: string[];
   bio?: string;
-}
-
-interface Review {
-  id: string;
-  rating: number;
-  comment: string;
-  reviewerName: string;
-  createdAt: string;
 }
 
 function StarRating({ rating }: { rating: number }) {
@@ -46,85 +41,26 @@ function StarRating({ rating }: { rating: number }) {
   );
 }
 
-function CarrierReviews({ reviews, loading }: { reviews: Review[]; loading: boolean }) {
-  if (loading) {
-    return (
-      <div className="space-y-3">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="rounded-lg border p-4 space-y-2">
-            <div className="flex items-center gap-2">
-              <Skeleton className="h-8 w-8 rounded-full" />
-              <Skeleton className="h-4 w-32" />
-            </div>
-            <Skeleton className="h-3 w-full" />
-            <Skeleton className="h-3 w-3/4" />
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (reviews.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground py-4">No reviews yet.</p>
-    );
-  }
-
-  return (
-    <div className="space-y-3">
-      {reviews.map((review) => (
-        <div key={review.id} className="rounded-lg border p-4 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-full bg-primary/20 flex items-center justify-center text-xs font-bold text-primary">
-                {review.reviewerName[0]}
-              </div>
-              <span className="text-sm font-medium">{review.reviewerName}</span>
-            </div>
-            <StarRating rating={review.rating} />
-          </div>
-          {review.comment && (
-            <p className="text-sm text-muted-foreground">{review.comment}</p>
-          )}
-          <p className="text-xs text-muted-foreground">
-            {new Date(review.createdAt).toLocaleDateString('en-US', {
-              month: 'short', day: 'numeric', year: 'numeric',
-            })}
-          </p>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export default function CarrierProfilePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [carrier, setCarrier] = useState<CarrierProfile | null>(null);
-  const [reviews, setReviews] = useState<Review[]>([]);
+  const [reviewCount, setReviewCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [reviewsLoading, setReviewsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
     if (!id) return;
 
-    // Fetch carrier profile
-    fetch(`/api/carriers/${id}/profile`)
-      .then((res) => {
-        if (res.status === 404) { setNotFound(true); return null; }
-        return res.json();
-      })
-      .then((data) => { if (data) setCarrier(data); })
+    apiClient<CarrierProfile>(`/carriers/${id}/profile`)
+      .then((data) => { if (data) setCarrier(data); else setNotFound(true); })
       .catch(() => setNotFound(true))
       .finally(() => setLoading(false));
 
-    // Fetch reviews
-    fetch(`/api/carriers/${id}/reviews`)
-      .then((res) => res.json())
-      .then((data) => setReviews(Array.isArray(data) ? data : data?.data ?? []))
-      .catch(() => setReviews([]))
-      .finally(() => setReviewsLoading(false));
+    reviewsApi
+      .listByCarrier(id, { page: 1, limit: 1 })
+      .then((res) => setReviewCount(res.total))
+      .catch(() => setReviewCount(0));
   }, [id]);
 
   if (notFound) {
@@ -214,7 +150,7 @@ export default function CarrierProfilePage() {
                 <CardTitle className="text-xs font-medium text-muted-foreground">Reviews</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-bold">{reviews.length}</p>
+                <p className="text-2xl font-bold">{reviewCount}</p>
               </CardContent>
             </Card>
           </>
@@ -243,14 +179,7 @@ export default function CarrierProfilePage() {
       )}
 
       {/* Reviews */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Reviews</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <CarrierReviews reviews={reviews} loading={reviewsLoading} />
-        </CardContent>
-      </Card>
+      <CarrierReviews carrierId={id} />
     </div>
   );
 }

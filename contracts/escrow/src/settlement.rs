@@ -50,7 +50,6 @@ pub fn refund_with_fee(
     fee_amount: i128,
 ) -> Result<(), EscrowError> {
     storage::require_settlement_authority(env)?;
-    storage::require_not_paused(env)?;
 
     let mut record = storage::load(env, shipment_id)?;
 
@@ -96,7 +95,6 @@ pub fn refund_with_fee(
 /// Pay out a `Funded` escrow to the carrier or back to the shipper.
 fn settle(env: &Env, shipment_id: u64, to_carrier: bool) -> Result<(), EscrowError> {
     storage::require_settlement_authority(env)?;
-    storage::require_not_paused(env)?;
 
     let mut record = storage::load(env, shipment_id)?;
 
@@ -161,7 +159,6 @@ pub fn resolve_dispute(
     release_to_carrier: bool,
 ) -> Result<(), EscrowError> {
     storage::require_settlement_authority(env)?;
-    storage::require_not_paused(env)?;
 
     let mut record = storage::load(env, shipment_id)?;
 
@@ -202,7 +199,6 @@ pub fn resolve_dispute_split(
     carrier_amount: i128,
 ) -> Result<(), EscrowError> {
     storage::require_settlement_authority(env)?;
-    storage::require_not_paused(env)?;
 
     let mut record = storage::load(env, shipment_id)?;
     if record.status != EscrowStatus::Disputed {

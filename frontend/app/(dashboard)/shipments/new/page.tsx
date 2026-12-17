@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
 import { TemplateBar } from '../../../../components/shipments/TemplateBar';
+import { AddressPicker } from '../../../../components/shipments/AddressPicker';
 import { shipmentApi } from '../../../../lib/api/shipment.api';
 import { formatMoney } from '../../../../lib/format/currency';
 import { getErrorMessage } from '../../../../lib/api/client';
@@ -76,6 +77,7 @@ const step3Schema = z.object({
   currency: currencySchema.default('USD'),
   pickupDate: z.string().optional(),
   estimatedDeliveryDate: z.string().optional(),
+  isInsured: z.boolean().optional(),
 });
 
 const step4Schema = z.object({
@@ -109,13 +111,17 @@ const ALL_FIELDS: (keyof FormValues)[] = [
   'currency',
   'pickupDate',
   'estimatedDeliveryDate',
+  'isInsured',
   'notes',
 ];
 
 // The only field that starts out with a value; everything else begins empty.
 // A draft handed over through query params (price calculator, "Contact/Hire")
 // therefore counts as unsaved work that would be lost on cancel.
-const FIELD_DEFAULTS: Partial<Record<keyof FormValues, string>> = { currency: 'USD' };
+const FIELD_DEFAULTS: Partial<Record<keyof FormValues, string>> = { currency: 'USD', isInsured: 'false' };
+
+/** Mirrors the backend premium rate; shown as a preview only. */
+const INSURANCE_RATE = 0.015;
 
 /**
  * "Dirty" means: at least one field holds something other than empty or its
@@ -375,8 +381,10 @@ function NewShipmentForm() {
 
   const onSubmit = async (data: FormValues) => {
     try {
+      const { isInsured, ...rest } = data;
       const payload = {
-        ...data,
+        ...rest,
+        ...(isInsured ? { isInsured } : {}),
         volumeCbm: data.volumeCbm === '' ? undefined : Number(data.volumeCbm),
       };
       const shipment = await shipmentApi.create(payload);
@@ -516,11 +524,13 @@ function NewShipmentForm() {
                 <Label htmlFor="origin">Origin *</Label>
                 <Input id="origin" placeholder="Lagos, Nigeria" {...register('origin')} />
                 {errors.origin && <p className="text-xs text-destructive">{errors.origin.message}</p>}
+                <AddressPicker label="Saved origin" onPick={(v) => setValue('origin', v, { shouldValidate: true, shouldDirty: true })} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="destination">Destination *</Label>
                 <Input id="destination" placeholder="Abuja, Nigeria" {...register('destination')} />
                 {errors.destination && <p className="text-xs text-destructive">{errors.destination.message}</p>}
+                <AddressPicker label="Saved destination" onPick={(v) => setValue('destination', v, { shouldValidate: true, shouldDirty: true })} />
               </div>
             </CardContent>
           </Card>
@@ -593,6 +603,18 @@ function NewShipmentForm() {
                     )}
                   </p>
                 </div>
+              </div>
+              <div className="space-y-1">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" {...register('isInsured')} />
+                  Insure this shipment
+                </label>
+                {watch('isInsured') && Number(watch('price')) > 0 && (
+                  <p className="text-xs text-muted-foreground" role="status">
+                    Estimated premium:{' '}
+                    {formatMoney(Number(watch('price')) * INSURANCE_RATE, watch('currency'))}
+                  </p>
+                )}
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
