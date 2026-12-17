@@ -1,13 +1,28 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Res } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
-import { IsNotEmpty, IsString, Length } from 'class-validator';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Res,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { IsNotEmpty, IsString } from 'class-validator';
 import { Response } from 'express';
 import { AuthService } from './auth.service';
-import { CurrentUser } from './decorators/current-user.decorator';
+import { TwoFactorService } from './two-factor.service';
+import { UsersService } from '../users/users.service';
 import { Public } from './decorators/public.decorator';
-import { TwoFactorLoginService } from './two-factor-login.service';
+import { CurrentUser } from './decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
+
+class ReauthDto {
+  @IsString()
+  @IsNotEmpty()
+  currentPassword: string;
+}
 
 class VerifyTwoFactorDto {
   @IsString()
@@ -15,48 +30,58 @@ class VerifyTwoFactorDto {
   challengeToken: string;
 
   @IsString()
-  @Length(6, 6)
-  code: string;
-}
-
-class PasswordDto {
-  @IsString()
   @IsNotEmpty()
-  password: string;
+  code: string;
 }
 
 @ApiTags('auth')
 @Controller('auth/2fa')
-@Throttle({ auth: { limit: 5, ttl: 60_000 } })
 export class TwoFactorController {
   constructor(
-    private readonly twoFactorLogin: TwoFactorLoginService,
     private readonly authService: AuthService,
+    private readonly twoFactorService: TwoFactorService,
+    private readonly usersService: UsersService,
   ) {}
 
   @Get()
-  status(@CurrentUser() user: User) {
-    return this.twoFactorLogin.status(user.id);
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Whether 2FA is enabled for the current user' })
+  async status(@CurrentUser() user: User) {
+    return { enabled: await this.twoFactorService.isEnabled(user.id) };
   }
 
   @Post('enable')
   @HttpCode(HttpStatus.OK)
-  enable(@CurrentUser() user: User, @Body() dto: PasswordDto) {
-    return this.twoFactorLogin.setEnabled(user, dto.password, true);
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Enable 2FA (requires current password)' })
+  async enable(@CurrentUser() user: User, @Body() dto: ReauthDto) {
+    await this.reauthenticate(user.id, dto.currentPassword);
+    await this.twoFactorService.enable(user.id);
+    return { enabled: true, message: 'Two-factor authentication enabled' };
   }
 
   @Post('disable')
   @HttpCode(HttpStatus.OK)
-  disable(@CurrentUser() user: User, @Body() dto: PasswordDto) {
-    return this.twoFactorLogin.setEnabled(user, dto.password, false);
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Disable 2FA (requires current password)' })
+  async disable(@CurrentUser() user: User, @Body() dto: ReauthDto) {
+    await this.reauthenticate(user.id, dto.currentPassword);
+    await this.twoFactorService.disable(user.id);
+    return { enabled: false, message: 'Two-factor authentication disabled' };
   }
 
   @Public()
   @Post('verify')
   @HttpCode(HttpStatus.OK)
-  async verify(@Body() dto: VerifyTwoFactorDto, @Res({ passthrough: true }) res: Response) {
-    const user = await this.twoFactorLogin.verify(dto.challengeToken, dto.code);
-    const result = await this.authService.login(user);
+  @ApiOperation({ summary: 'Complete a 2FA login with the emailed code' })
+  async verify(
+    @Body() dto: VerifyTwoFactorDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.completeTwoFactorLogin(
+      dto.challengeToken,
+      dto.code,
+    );
     res.cookie('auth_token', result.accessToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
@@ -64,5 +89,19 @@ export class TwoFactorController {
       maxAge: 15 * 60 * 1000,
     });
     return result;
+  }
+
+  private async reauthenticate(
+    userId: string,
+    password: string,
+  ): Promise<void> {
+    const base = await this.usersService.findOne(userId);
+    const user = await this.usersService.findByEmail(base.email);
+    if (
+      !user ||
+      !(await this.usersService.verifyPassword(password, user.passwordHash))
+    ) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
   }
 }

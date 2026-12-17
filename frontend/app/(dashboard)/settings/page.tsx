@@ -54,6 +54,11 @@ export default function SettingsPage() {
         </p>
       </div>
 
+      <nav className="flex gap-4 text-sm">
+        <a href="/settings/addresses" className="text-primary hover:underline">Address book</a>
+        <a href="/settings/webhooks" className="text-primary hover:underline">Webhooks</a>
+      </nav>
+
       <form onSubmit={handleSubmit(onSubmit)}>
         <Card>
           <CardHeader>

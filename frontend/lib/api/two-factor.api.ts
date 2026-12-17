@@ -5,6 +5,6 @@ export const twoFactorApi = {
   setEnabled: (enabled: boolean, password: string) =>
     apiClient<{ enabled: boolean }>(`/auth/2fa/${enabled ? 'enable' : 'disable'}`, {
       method: 'POST',
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ currentPassword: password }),
     }),
 };

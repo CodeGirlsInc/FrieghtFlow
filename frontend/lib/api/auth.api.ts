@@ -33,8 +33,8 @@ export async function login(payload: LoginPayload): Promise<AuthResponse> {
     body: JSON.stringify(payload),
     skipAuth: true,
   });
-  const challenge = data as unknown as { twoFactorRequired?: boolean; challengeToken: string };
-  if (challenge.twoFactorRequired) throw new TwoFactorRequiredError(challenge.challengeToken);
+  const challenge = data as unknown as { status?: string; challengeToken: string };
+  if (challenge.status === '2fa_required') throw new TwoFactorRequiredError(challenge.challengeToken);
   persistTokens(data);
   return data;
 }

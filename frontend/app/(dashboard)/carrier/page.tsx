@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { Truck, CheckCircle, DollarSign, Star } from 'lucide-react';
+import { Truck, CheckCircle, Star } from 'lucide-react';
 import { useAuthStore } from '../../../stores/auth.store';
 import { shipmentApi } from '../../../lib/api/shipment.api';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/card';
+import { EarningsPanel } from '../../../components/carriers/earnings-panel';
 import { Button } from '../../../components/ui/button';
 import { EmptyState } from '../../../components/ui/empty-state';
 import { Skeleton } from '../../../components/ui/skeleton';
@@ -34,7 +35,7 @@ export default function CarrierDashboardPage() {
   const router = useRouter();
   const { user, fetchCurrentUser, isLoading } = useAuthStore();
   const [actionable, setActionable] = useState<Shipment[]>([]);
-  const [stats, setStats] = useState({ active: 0, completedMonth: 0, totalEarnings: 0, avgRating: 4.8 });
+  const [stats, setStats] = useState({ active: 0, completedMonth: 0, avgRating: 4.8 });
   const [dataLoading, setDataLoading] = useState(true);
   const [updating, setUpdating] = useState<string | null>(null);
   const [authPhase, setAuthPhase] = useState<AuthPhase>('loading');
@@ -125,12 +126,10 @@ export default function CarrierDashboardPage() {
           const d = new Date(s.updatedAt);
           return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
         });
-        const totalEarnings = completed.data.reduce((sum, s) => sum + s.price, 0);
 
         setStats({
           active: inTransit.total,
           completedMonth: completedThisMonth.length,
-          totalEarnings,
           avgRating: 4.8, // placeholder until ratings API is available
         });
       })
@@ -201,12 +200,6 @@ export default function CarrierDashboardPage() {
   const summaryCards = [
     { label: 'Active Shipments', value: stats.active, icon: Truck, sub: 'Currently in transit' },
     { label: 'Completed This Month', value: stats.completedMonth, icon: CheckCircle, sub: 'Delivered on time' },
-    {
-      label: 'Total Earnings',
-      value: `$${stats.totalEarnings.toLocaleString()}`,
-      icon: DollarSign,
-      sub: 'All time',
-    },
     { label: 'Average Rating', value: stats.avgRating.toFixed(1), icon: Star, sub: 'Out of 5.0' },
   ];
 
@@ -231,7 +224,7 @@ export default function CarrierDashboardPage() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {summaryCards.map(({ label, value, icon: Icon, sub }) => (
           <Card key={label}>
             <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
@@ -245,6 +238,8 @@ export default function CarrierDashboardPage() {
           </Card>
         ))}
       </div>
+
+      <EarningsPanel />
 
       {/* Shipments requiring action */}
       <div>

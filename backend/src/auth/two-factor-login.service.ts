@@ -2,66 +2,74 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { MailerService } from '@nestjs-modules/mailer';
-import { UsersService } from '../users/users.service';
 import { User } from '../users/entities/user.entity';
 import { TwoFactorService } from './two-factor.service';
 
+export interface TwoFactorChallenge {
+  status: '2fa_required';
+  challengeToken: string;
+}
+
+const CHALLENGE_PURPOSE = '2fa_challenge';
+const CHALLENGE_TTL = '5m';
+const MAX_ATTEMPTS = 5;
+
 @Injectable()
 export class TwoFactorLoginService {
+  // Per-instance counter; a multi-instance deployment needs a shared store.
+  private readonly attempts = new Map<string, number>();
+
   constructor(
-    private readonly twoFactor: TwoFactorService,
+    private readonly twoFactorService: TwoFactorService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly mailerService: MailerService,
-    private readonly usersService: UsersService,
   ) {}
 
-  /** Returns a challenge instead of a session when the user has 2FA on. */
-  async challengeIfEnabled(user: User) {
-    if (!(await this.twoFactor.isEnabled(user.id))) return null;
+  /** Returns a challenge (and emails an OTP) when the user has 2FA enabled. */
+  async challengeIfRequired(user: User): Promise<TwoFactorChallenge | null> {
+    if (!(await this.twoFactorService.isEnabled(user.id))) return null;
 
-    const code = await this.twoFactor.generateOtp(user.id);
+    const code = await this.twoFactorService.generateOtp(user.id);
     await this.mailerService.sendMail({
       to: user.email,
-      subject: 'Your FreightFlow sign-in code',
-      html: `<p>Your sign-in code is <strong>${code}</strong>. It expires in 10 minutes.</p>`,
+      subject: 'Your FreightFlow verification code',
+      html: `<p>Your verification code is <strong>${code}</strong>. It expires in 10 minutes.</p>`,
     });
+
+    // Signed with the refresh secret so it can never pass as an access token.
     const challengeToken = await this.jwtService.signAsync(
-      { sub: user.id },
-      { secret: this.challengeSecret(), expiresIn: '10m' },
+      { sub: user.id, purpose: CHALLENGE_PURPOSE },
+      {
+        secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
+        expiresIn: CHALLENGE_TTL,
+      },
     );
-    return { twoFactorRequired: true as const, challengeToken };
+    return { status: '2fa_required', challengeToken };
   }
 
-  async verify(challengeToken: string, code: string): Promise<User> {
-    let sub: string;
+  /** Verifies the challenge and OTP; returns the user id on success. */
+  async verify(challengeToken: string, code: string): Promise<string> {
+    let payload: { sub: string; purpose?: string };
     try {
-      ({ sub } = await this.jwtService.verifyAsync<{ sub: string }>(challengeToken, {
-        secret: this.challengeSecret(),
-      }));
+      payload = await this.jwtService.verifyAsync(challengeToken, {
+        secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
+      });
     } catch {
-      throw new UnauthorizedException('Sign-in challenge expired');
+      throw new UnauthorizedException('Invalid or expired challenge');
     }
-    await this.twoFactor.verifyOtp(sub, code);
-    return this.usersService.findOne(sub);
-  }
-
-  async setEnabled(user: User, password: string, enabled: boolean) {
-    const record = await this.usersService.findByEmail(user.email);
-    if (!record || !(await this.usersService.verifyPassword(password, record.passwordHash))) {
-      throw new UnauthorizedException('Password is incorrect');
+    if (payload.purpose !== CHALLENGE_PURPOSE) {
+      throw new UnauthorizedException('Invalid or expired challenge');
     }
-    if (enabled) await this.twoFactor.enable(user.id);
-    else await this.twoFactor.disable(user.id);
-    return { enabled };
-  }
 
-  async status(userId: string) {
-    return { enabled: await this.twoFactor.isEnabled(userId) };
-  }
+    const used = this.attempts.get(payload.sub) ?? 0;
+    if (used >= MAX_ATTEMPTS) {
+      throw new UnauthorizedException('Too many attempts. Log in again.');
+    }
+    this.attempts.set(payload.sub, used + 1);
 
-  // Distinct from JWT_SECRET so a challenge can never be used as an access token.
-  private challengeSecret(): string {
-    return `${this.configService.get<string>('JWT_SECRET')}:2fa`;
+    await this.twoFactorService.verifyOtp(payload.sub, code);
+    this.attempts.delete(payload.sub);
+    return payload.sub;
   }
 }
