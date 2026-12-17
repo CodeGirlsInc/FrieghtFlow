@@ -98,7 +98,7 @@ const throttlerErrorMessage = (context: ExecutionContext): string => {
         port: +configService.get('DATABASE_PORT'),
         host: configService.get('DATABASE_HOST'),
         autoLoadEntities: true,
-        synchronize: configService.get('NODE_ENV') !== 'production',
+        synchronize: false,
       }),
     }),
     UsersModule,
