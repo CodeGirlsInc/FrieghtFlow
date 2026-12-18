@@ -40,3 +40,9 @@ pub fn resolved(env: &Env, record: &EscrowRecord) {
 pub fn treasury_set(env: &Env, treasury: &Address) {
     env.events().publish((SUBJECT, symbol_short!("treasury")), treasury.clone());
 }
+
+/// `(escrow, swept, destination)` → the amount transferred from excess balance.
+pub fn excess_swept(env: &Env, to: &Address, amount: i128) {
+    env.events()
+        .publish((SUBJECT, symbol_short!("swept"), to.clone()), amount);
+}

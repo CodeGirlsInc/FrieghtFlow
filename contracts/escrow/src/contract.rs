@@ -8,7 +8,7 @@ use soroban_sdk::{contract, contractimpl, Address, BytesN, Env};
 
 use crate::errors::EscrowError;
 use crate::types::{DataKey, EscrowRecord};
-use crate::{funding, settlement, storage};
+use crate::{events, funding, settlement, storage};
 
 #[contract]
 pub struct EscrowContract;
@@ -258,6 +258,24 @@ impl EscrowContract {
     /// direct token transfers can only make the left side larger (#1862).
     pub fn get_total_locked(env: Env) -> i128 {
         storage::total_locked(&env)
+    }
+
+    /// Admin-only: transfer the token balance not backing funded or disputed
+    /// escrows to `to` (normally the configured treasury).
+    pub fn sweep_excess(env: Env, to: Address) -> Result<i128, EscrowError> {
+        common::extend_instance_ttl(&env);
+        storage::admin(&env)?.require_auth();
+
+        let contract = env.current_contract_address();
+        let token = storage::token(&env)?;
+        let excess = token
+            .balance(&contract)
+            .saturating_sub(storage::total_locked(&env));
+        if excess > 0 {
+            token.transfer(&contract, &to, &excess);
+            events::excess_swept(&env, &to, excess);
+        }
+        Ok(excess)
     }
 
     /// Admin-only: replace this contract's Wasm, keeping its address and storage.
