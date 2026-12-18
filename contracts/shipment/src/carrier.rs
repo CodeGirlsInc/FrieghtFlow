@@ -75,14 +75,34 @@ pub fn withdraw_acceptance(
 
 /// Carrier marks the shipment as picked up and in transit.
 pub fn mark_in_transit(env: &Env, carrier: Address, shipment_id: u64) -> Result<(), ShipmentError> {
-    advance(
-        env,
-        carrier,
-        shipment_id,
-        ShipmentStatus::Accepted,
-        ShipmentStatus::InTransit,
-        events::in_transit,
-    )
+    carrier.require_auth();
+    storage::require_not_paused(env)?;
+
+    // When an escrow contract is configured, require escrow to be funded
+    // before pickup (issue #2031).
+    if let Some(escrow_contract) = env.storage().instance().get::<_, Address>(&DataKey::EscrowContract) {
+        let escrow = EscrowClient::new(env, &escrow_contract).get_escrow(&shipment_id);
+        if escrow.status != EscrowStatus::Funded {
+            return Err(ShipmentError::EscrowNotFunded);
+        }
+    }
+
+    let mut shipment = storage::load(env, shipment_id)?;
+    if shipment.status != ShipmentStatus::Accepted {
+        return Err(ShipmentError::InvalidStatus);
+    }
+    require_carrier(&shipment, &carrier)?;
+
+    shipment.status = ShipmentStatus::InTransit;
+    shipment.updated_at = env.ledger().timestamp();
+    storage::save(env, &shipment);
+
+    let mut milestones = storage::milestones(env, shipment_id);
+    milestones.in_transit_at = env.ledger().timestamp();
+    storage::store_milestones(env, shipment_id, &milestones);
+
+    events::in_transit(env, &shipment);
+    Ok(())
 }
 
 /// Carrier marks the cargo as delivered at destination.

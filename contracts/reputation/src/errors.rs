@@ -15,4 +15,6 @@ pub enum ReputationError {
     UserTypeMismatch = 9,
     RatingNotFound = 10,
     Paused = 11,
+    /// This (shipment, user) has already been counted for stats (issue #2033).
+    AlreadyCounted = 12,
 }

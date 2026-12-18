@@ -33,6 +33,8 @@ pub struct Shipment {
     pub status: ShipmentStatus,
     pub created_at: u64,
     pub updated_at: u64,
+    /// Optional expiry timestamp. After this time, anyone may expire the shipment (issue #2032).
+    pub expires_at: Option<u64>,
 }
 
 impl Shipment {

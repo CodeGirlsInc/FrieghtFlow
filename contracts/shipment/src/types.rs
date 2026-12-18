@@ -56,4 +56,10 @@ pub enum DataKey {
     /// Vec<u64> of shipments still in `Created`, for carrier discovery.
     /// Appended on create and removed on accept/cancel.
     OpenList,
+    /// Optional escrow contract address. When set, `mark_in_transit` requires
+    /// the escrow to be Funded (issue #2031).
+    EscrowContract,
+    /// Optional reputation contract address. When set, delivery/dispute
+    /// resolution reports completion stats (issue #2030).
+    ReputationContract,
 }

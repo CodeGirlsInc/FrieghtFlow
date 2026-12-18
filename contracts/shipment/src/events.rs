@@ -57,3 +57,9 @@ pub fn cancelled(env: &Env, shipment: &Shipment) {
 pub fn released(env: &Env, shipment: &Shipment) {
     publish(env, symbol_short!("released"), shipment);
 }
+
+
+/// A shipment expired after its expiry timestamp (issue #2032).
+pub fn expired(env: &Env, shipment: &Shipment) {
+    publish(env, symbol_short!("expired"), shipment);
+}

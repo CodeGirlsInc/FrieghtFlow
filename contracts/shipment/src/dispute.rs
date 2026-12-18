@@ -66,6 +66,8 @@ pub fn resolve(
         return Err(ShipmentError::InvalidStatus);
     }
 
+    // capture carrier before potential unassign
+    let carrier_for_report = shipment.carrier.clone();
     shipment.status = if resolve_as_completed {
         ShipmentStatus::Completed
     } else {
@@ -79,6 +81,20 @@ pub fn resolve(
     };
     shipment.updated_at = env.ledger().timestamp();
     storage::save(env, &shipment);
+
+    // Optional reputation reporting behind config flag (issue #2030).
+    if let Some(rep_contract) = env.storage().instance().get::<_, Address>(&crate::types::DataKey::ReputationContract) {
+        let rep = ReputationClient::new(env, &rep_contract);
+        let caller = env.current_contract_address();
+        if resolve_as_completed {
+            if let Some(carrier) = carrier_for_report {
+                let _ = rep.try_update_stats(&caller, &carrier, &shipment_id, &ReputationOutcome::OnTime);
+            }
+            let _ = rep.try_update_stats(&caller, &shipment.shipper, &shipment_id, &ReputationOutcome::Success);
+        } else {
+            let _ = rep.try_update_stats(&caller, &shipment.shipper, &shipment_id, &ReputationOutcome::Cancelled);
+        }
+    }
 
     // A single `resolved` event; its payload's `status` says which way it went.
     events::resolved(env, &shipment);
