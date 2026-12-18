@@ -22,4 +22,8 @@ pub enum ShipmentError {
     /// manufactures completed jobs out of nothing and pollutes the reputation
     /// signals derived from them. Rejected up front instead.
     SelfDealing = 10,
+    /// Escrow is configured but not funded for this shipment (issue #2031).
+    EscrowNotFunded = 11,
+    /// Shipment has no expiry or expiry time has not passed (issue #2032).
+    NotExpired = 12,
 }

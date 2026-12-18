@@ -1,11 +1,26 @@
 //! Transitions only the shipper may drive.
 
 use common::TTL_LEDGERS;
-use soroban_sdk::{Address, Env, String};
+use soroban_sdk::{contractclient, contracttype, Address, Env, String};
 
 use crate::errors::ShipmentError;
 use crate::types::{DataKey, Shipment, ShipmentStatus};
 use crate::{events, storage};
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ReputationOutcome {
+    OnTime,
+    Late,
+    Success,
+    Cancelled,
+}
+
+#[contractclient(name = "ReputationClient")]
+pub trait ReputationInterface {
+    fn update_stats(env: Env, caller: Address, user: Address, shipment_id: u64, outcome: ReputationOutcome);
+}
+
 
 /// Upper bound on `weight_kg`, in kilograms.
 pub const MAX_WEIGHT_KG: u32 = 1_000_000;
@@ -51,6 +66,7 @@ pub fn create(
     cargo_description: String,
     weight_kg: u32,
     price: i128,
+    expires_at: Option<u64>,
 ) -> Result<u64, ShipmentError> {
     shipper.require_auth();
     storage::require_not_paused(env)?;
@@ -78,6 +94,7 @@ pub fn create(
         status: ShipmentStatus::Created,
         created_at: now,
         updated_at: now,
+        expires_at,
     };
 
     env.storage()
@@ -163,6 +180,16 @@ pub fn confirm_delivery(
     milestones.completed_at = now;
     storage::store_milestones(env, shipment_id, &milestones);
 
+    // Optional reputation reporting behind config flag (issue #2030).
+    if let Some(rep_contract) = env.storage().instance().get::<_, Address>(&DataKey::ReputationContract) {
+        let rep = ReputationClient::new(env, &rep_contract);
+        let caller = env.current_contract_address();
+        if let Some(carrier) = shipment.carrier.clone() {
+            let _ = rep.try_update_stats(&caller, &carrier, &shipment_id, &ReputationOutcome::OnTime);
+        }
+        let _ = rep.try_update_stats(&caller, &shipment.shipper, &shipment_id, &ReputationOutcome::Success);
+    }
+
     events::completed(env, &shipment);
     Ok(())
 }
@@ -210,5 +237,37 @@ fn require_shipper(shipment: &Shipment, caller: &Address) -> Result<(), Shipment
     if shipment.shipper != *caller {
         return Err(ShipmentError::NotShipper);
     }
+    Ok(())
+}
+
+
+/// Expire a Created/Accepted shipment after its `expires_at` timestamp (issue #2032).
+pub fn expire(env: &Env, shipment_id: u64) -> Result<(), ShipmentError> {
+    storage::require_not_paused(env)?;
+
+    let mut shipment = storage::load(env, shipment_id)?;
+    if !matches!(
+        shipment.status,
+        ShipmentStatus::Created | ShipmentStatus::Accepted
+    ) {
+        return Err(ShipmentError::InvalidStatus);
+    }
+    let expires_at = shipment.expires_at.ok_or(ShipmentError::NotExpired)?;
+    let now = env.ledger().timestamp();
+    if now < expires_at {
+        return Err(ShipmentError::NotExpired);
+    }
+
+    let was_created = shipment.status == ShipmentStatus::Created;
+    if !was_created {
+        storage::unassign_carrier(env, &mut shipment);
+    } else {
+        storage::remove_open(env, shipment_id);
+    }
+    shipment.status = ShipmentStatus::Cancelled;
+    shipment.updated_at = now;
+    storage::save(env, &shipment);
+
+    events::expired(env, &shipment);
     Ok(())
 }
