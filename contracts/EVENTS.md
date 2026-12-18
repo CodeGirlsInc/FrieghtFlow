@@ -41,11 +41,11 @@ Where a transition can go two ways it is still one event, and the payload's
 
 | Contract     | Actions |
 |--------------|---------|
-| `shipment`   | `created`, `updated`, `accepted`, `released`, `intransit`, `delivered`, `completed`, `disputed`, `resolved`, `cancelled` |
-| `escrow`     | `funded`, `released`, `refunded`, `disputed`, `resolved`, `treasury`, `maxfee`, `swept` |
-| `document`   | `registered`, `verified`, `flagged` |
-| `identity`   | `registered`, `revoked`, `deregistered`, `updated` |
-| `reputation` | `registered`, `submitted`, `updated` |
+| `shipment`   | `created`, `updated`, `accepted`, `released`, `intransit`, `delivered`, `completed`, `disputed`, `resolved`, `cancelled`, `initialized`, `admin_changed`, `admin_proposed`, `paused`, `unpaused` |
+| `escrow`     | `funded`, `released`, `refunded`, `disputed`, `resolved`, `treasury`, `maxfee`, `swept`, `initialized`, `admin_changed`, `admin_proposed`, `paused`, `unpaused` |
+| `document`   | `registered`, `verified`, `flagged`, `initialized`, `admin_changed`, `admin_proposed`, `paused`, `unpaused` |
+| `identity`   | `registered`, `revoked`, `deregistered`, `updated`, `initialized`, `admin_changed`, `admin_proposed`, `paused`, `unpaused` |
+| `reputation` | `registered`, `submitted`, `updated`, `initialized`, `admin_changed`, `admin_proposed`, `paused`, `unpaused` |
 
 `identity` emits `revoked` only for an admin `revoke_identity` and
 `deregistered` only for the wallet's own `deregister_identity`; both carry the

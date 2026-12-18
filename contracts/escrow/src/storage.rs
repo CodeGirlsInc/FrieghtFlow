@@ -1,6 +1,6 @@
 //! Storage accessors shared by the contract's entrypoint modules.
 
-use common::TTL_LEDGERS;
+use common::{require_admin, require_not_paused, set_paused, TTL_LEDGERS};
 use soroban_sdk::{token, Address, Env};
 
 use crate::errors::EscrowError;
@@ -9,23 +9,16 @@ use crate::types::{DataKey, EscrowRecord};
 pub const DEFAULT_MAX_FEE_BPS: u32 = 2_500;
 pub const HARD_MAX_FEE_BPS: u32 = 2_500;
 
+/// Reads the stored admin address (delegates to [`common::admin`] so the
+/// admin key lives in `common` once).
 pub fn admin(env: &Env) -> Result<Address, EscrowError> {
-    env.storage()
-        .instance()
-        .get(&DataKey::Admin)
-        .ok_or(EscrowError::NotInitialized)
+    common::require_admin(env, EscrowError::NotInitialized)
 }
 
+/// Requires that the contract is not paused (delegates to
+/// [`common::require_not_paused`] so the pause key lives in `common` once).
 pub fn require_not_paused(env: &Env) -> Result<(), EscrowError> {
-    if env
-        .storage()
-        .instance()
-        .get(&DataKey::Paused)
-        .unwrap_or(false)
-    {
-        return Err(EscrowError::Paused);
-    }
-    Ok(())
+    common::require_not_paused(env, EscrowError::Paused)
 }
 
 /// Address that receives cancellation fees.
@@ -37,7 +30,7 @@ pub fn treasury(env: &Env) -> Result<Address, EscrowError> {
     if let Some(treasury) = env.storage().instance().get(&DataKey::Treasury) {
         return Ok(treasury);
     }
-    admin(env)
+    common::admin(env).ok_or(EscrowError::NotInitialized)
 }
 
 pub fn max_fee_bps(env: &Env) -> u32 {

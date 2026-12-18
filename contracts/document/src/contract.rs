@@ -25,53 +25,96 @@ impl DocumentContract {
         shipment_contract: Address,
     ) -> Result<(), DocumentError> {
         admin.require_auth();
-        if env.storage().instance().has(&DataKey::Admin) {
+        if common::admin(&env).is_some() {
             return Err(DocumentError::AlreadyInitialized);
         }
-        env.storage().instance().set(&DataKey::Admin, &admin);
-        env.storage().instance().set(&DataKey::Paused, &false);
+        env.storage().instance().set(&common::ADMIN_KEY, &admin);
+        common::set_paused(&env, false);
         env.storage()
             .instance()
             .set(&DataKey::ShipmentContract, &shipment_contract);
         env.storage().persistent().set(&DataKey::Counter, &0u64);
         common::extend_instance_ttl(&env);
+        events::initialized(&env, &admin);
         Ok(())
     }
 
-    /// Transfer admin rights to a new address. Callable only by the current admin.
-    pub fn rotate_admin(
+    /// Propose a new admin. Callable only by the current admin, starting a
+    /// two-step handover completed by [`accept_admin`].
+    pub fn propose_admin(
         env: Env,
         current_admin: Address,
         new_admin: Address,
     ) -> Result<(), DocumentError> {
         common::extend_instance_ttl(&env);
-        current_admin.require_auth();
-        if current_admin != storage::admin(&env)? {
+        let admin = common::require_admin(&env, DocumentError::NotInitialized)?;
+        admin.require_auth();
+        if admin != current_admin {
             return Err(DocumentError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        if new_admin == current_admin {
+            return Err(DocumentError::Unauthorized);
+        }
+        env.storage().instance().set(&DataKey::PendingAdmin, &new_admin);
+        events::admin_proposed(&env, &new_admin);
+        Ok(())
+    }
+
+    /// Accept a pending admin transfer. Callable only by the proposed new admin.
+    pub fn accept_admin(env: Env, new_admin: Address) -> Result<(), DocumentError> {
+        common::extend_instance_ttl(&env);
+        new_admin.require_auth();
+        let pending = env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::PendingAdmin)
+            .ok_or(DocumentError::NotFound)?;
+        if pending != new_admin {
+            return Err(DocumentError::Unauthorized);
+        }
+        env.storage().instance().set(&common::ADMIN_KEY, &new_admin);
+        env.storage().instance().remove(&DataKey::PendingAdmin);
+        events::admin_changed(&env, &new_admin);
+        Ok(())
+    }
+
+    /// Cancel a pending admin transfer. Callable only by the current admin.
+    pub fn cancel_admin(env: Env, current_admin: Address) -> Result<(), DocumentError> {
+        common::extend_instance_ttl(&env);
+        let admin = common::require_admin(&env, DocumentError::NotInitialized)?;
+        admin.require_auth();
+        if admin != current_admin {
+            return Err(DocumentError::Unauthorized);
+        }
+        if env.storage().instance().remove(&DataKey::PendingAdmin).is_none() {
+            return Err(DocumentError::NotFound);
+        }
         Ok(())
     }
 
     /// Admin-only: pause all state-mutating entrypoints.
     pub fn pause(env: Env, admin: Address) -> Result<(), DocumentError> {
         common::extend_instance_ttl(&env);
-        admin.require_auth();
-        if admin != storage::admin(&env)? {
+        let current = common::require_admin(&env, DocumentError::NotInitialized)?;
+        current.require_auth();
+        if current != admin {
             return Err(DocumentError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Paused, &true);
+        common::set_paused(&env, true);
+        events::paused(&env, &current);
         Ok(())
     }
 
     /// Admin-only: resume state-mutating entrypoints.
     pub fn unpause(env: Env, admin: Address) -> Result<(), DocumentError> {
         common::extend_instance_ttl(&env);
-        admin.require_auth();
-        if admin != storage::admin(&env)? {
+        let current = common::require_admin(&env, DocumentError::NotInitialized)?;
+        current.require_auth();
+        if current != admin {
             return Err(DocumentError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Paused, &false);
+        common::set_paused(&env, false);
+        events::unpaused(&env, &current);
         Ok(())
     }
 
@@ -85,8 +128,8 @@ impl DocumentContract {
         shipment_contract: Address,
     ) -> Result<(), DocumentError> {
         common::extend_instance_ttl(&env);
-        storage::admin(&env)?.require_auth();
-        storage::require_not_paused(&env)?;
+        common::require_admin(&env, DocumentError::NotInitialized)?.require_auth();
+        common::require_not_paused(&env, DocumentError::Paused)?;
         env.storage()
             .instance()
             .set(&DataKey::ShipmentContract, &shipment_contract);
@@ -198,11 +241,7 @@ impl DocumentContract {
     /// Admin-only: replace this contract's Wasm, keeping its address and storage.
     /// Allowed while paused so a fix can ship during an incident.
     pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), DocumentError> {
-        env
-            .storage()
-            .instance()
-            .get::<_, Address>(&DataKey::Admin)
-            .ok_or(DocumentError::NotInitialized)?.require_auth();
+        common::require_admin(&env, DocumentError::NotInitialized)?.require_auth();
         common::extend_instance_ttl(&env);
         common::upgrade(&env, soroban_sdk::symbol_short!("document"), new_wasm_hash);
         Ok(())
@@ -210,11 +249,7 @@ impl DocumentContract {
 
     /// Admin-only: migration hook to call once after `upgrade`.
     pub fn migrate(env: Env) -> Result<bool, DocumentError> {
-        env
-            .storage()
-            .instance()
-            .get::<_, Address>(&DataKey::Admin)
-            .ok_or(DocumentError::NotInitialized)?.require_auth();
+        common::require_admin(&env, DocumentError::NotInitialized)?.require_auth();
         common::extend_instance_ttl(&env);
         Ok(common::migrate(&env))
     }

@@ -10,7 +10,8 @@ fn test_pause_blocks_funding_and_admin_rotation_works() {
     let ctx = setup(AMOUNT * 2);
     let new_admin = Address::generate(&ctx.env);
 
-    ctx.client.rotate_admin(&ctx.admin, &new_admin);
+    ctx.client.propose_admin(&ctx.admin, &new_admin);
+    ctx.client.accept_admin(&new_admin);
     ctx.client.pause(&new_admin);
 
     ctx.token().approve(
@@ -34,14 +35,50 @@ fn test_pause_blocks_funding_and_admin_rotation_works() {
     );
 }
 
+/// Issue #2023: two-step admin handover.
+
+/// The impostor is not the current admin, so proposing a new admin fails.
 #[test]
-fn test_rotate_admin_requires_current_admin() {
+fn test_propose_admin_requires_current_admin() {
     let ctx = setup(AMOUNT);
     let impostor = Address::generate(&ctx.env);
     let new_admin = Address::generate(&ctx.env);
 
-    let result = ctx.client.try_rotate_admin(&impostor, &new_admin);
+    let result = ctx.client.try_propose_admin(&impostor, &new_admin);
     assert_eq!(result, Err(Ok(EscrowError::Unauthorized)));
+}
+
+/// Only the proposed new admin can accept the handover; anyone else is
+/// rejected, and accepting clears the pending admin.
+#[test]
+fn test_accept_admin_requires_proposed_admin() {
+    let ctx = setup(AMOUNT);
+    let new_admin = Address::generate(&ctx.env);
+    let impostor = Address::generate(&ctx.env);
+
+    ctx.client.propose_admin(&ctx.admin, &new_admin);
+
+    let result = ctx.client.try_accept_admin(&impostor);
+    assert_eq!(result, Err(Ok(EscrowError::Unauthorized)));
+
+    // The pending proposal is still in place; the real new admin can accept.
+    ctx.client.accept_admin(&new_admin);
+    assert_eq!(ctx.client.get_admin().unwrap(), new_admin);
+}
+
+/// The current admin can cancel a pending proposal.
+#[test]
+fn test_cancel_admin_removes_pending_proposal() {
+    let ctx = setup(AMOUNT);
+    let new_admin = Address::generate(&ctx.env);
+
+    ctx.client.propose_admin(&ctx.admin, &new_admin);
+    ctx.client.cancel_admin(&ctx.admin);
+
+    // Re-proposing after a cancel works again.
+    ctx.client.propose_admin(&ctx.admin, &new_admin);
+    ctx.client.accept_admin(&new_admin);
+    assert_eq!(ctx.client.get_admin().unwrap(), new_admin);
 }
 
 // --- Issue #1448: set_token_contract ---
@@ -161,7 +198,7 @@ fn test_instance_ttl_is_extended_by_state_changes() {
         .env
         .as_contract(&ctx.client.address, || ctx.env.storage().instance().get_ttl());
     assert!(ttl > common::INSTANCE_BUMP_THRESHOLD);
-    assert_eq!(ctx.client.get_admin(), ctx.admin);
+    assert_eq!(ctx.client.get_admin().unwrap(), ctx.admin);
 }
 
 #[test]
