@@ -1,11 +1,45 @@
 //! Submitting 1-5 star ratings for completed shipments.
 
 use common::TTL_LEDGERS;
-use soroban_sdk::{Address, Env, Vec};
+use soroban_sdk::{contractclient, contracttype, Address, Env, String, Vec};
 
 use crate::errors::ReputationError;
 use crate::types::{DataKey, RatingRecord};
 use crate::{events, storage};
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ShipmentStatus {
+    Created,
+    Accepted,
+    InTransit,
+    Delivered,
+    Completed,
+    Disputed,
+    Cancelled,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shipment {
+    pub id: u64,
+    pub shipper: Address,
+    pub carrier: Option<Address>,
+    pub origin: String,
+    pub destination: String,
+    pub cargo_description: String,
+    pub weight_kg: u32,
+    pub price: i128,
+    pub status: ShipmentStatus,
+    pub created_at: u64,
+    pub updated_at: u64,
+}
+
+#[contractclient(name = "ShipmentClient")]
+pub trait ShipmentInterface {
+    fn get_shipment(env: Env, shipment_id: u64) -> Shipment;
+}
+
 
 /// Submit a 1-5 star rating for a completed shipment.
 ///
@@ -35,6 +69,20 @@ pub fn submit(
     // The rater must be registered: creating addresses is free, so an
     // unchecked rater would be the cheapest input for rating-farming.
     storage::load_reputation(env, &rater)?;
+
+    // Cross-contract check: shipment must exist, be Completed, and the pair
+    // must be the actual shipper/carrier (issue #2034).
+    let shipment_contract = storage::authorized_contract(env)?;
+    let shipment = ShipmentClient::new(env, &shipment_contract).get_shipment(&shipment_id);
+    if shipment.status != ShipmentStatus::Completed {
+        return Err(ReputationError::InvalidShipmentState);
+    }
+    let carrier = shipment.carrier.clone().ok_or(ReputationError::Unauthorized)?;
+    let valid_pair = (rater.clone() == shipment.shipper && rated.clone() == carrier)
+        || (rater.clone() == carrier && rated.clone() == shipment.shipper);
+    if !valid_pair {
+        return Err(ReputationError::Unauthorized);
+    }
 
     // Prevent duplicate ratings per shipment per rater.
     let mut raters: Vec<Address> = env
@@ -85,9 +133,9 @@ pub fn submit(
     );
 
     // Update the rated user's reputation.
-    rep.total_rating_points += score * 100;
+    rep.total_rating_points += (score as u64) * 100;
     rep.rating_count += 1;
-    rep.average_rating = rep.total_rating_points / rep.rating_count;
+    rep.average_rating = (rep.total_rating_points / rep.rating_count) as u32;
     rep.last_updated = now;
     storage::save_reputation(env, &rep);
 

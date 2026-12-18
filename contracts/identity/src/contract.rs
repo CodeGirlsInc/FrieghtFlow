@@ -195,9 +195,55 @@ impl IdentityContract {
         Ok(())
     }
 
-    /// Returns true if `wallet` has a registered identity.
+    /// Returns true if `wallet` has an attested, non-revoked identity (issue #2037).
     pub fn verify_identity(env: Env, wallet: Address) -> bool {
+        if env.storage().persistent().has(&DataKey::Revoked(wallet.clone())) {
+            return false;
+        }
+        env.storage().persistent().has(&DataKey::Attested(wallet))
+    }
+
+    /// Backward-compatible getter: raw registration exists (attested or not) (issue #2037).
+    pub fn is_registered(env: Env, wallet: Address) -> bool {
+        if env.storage().persistent().has(&DataKey::Revoked(wallet.clone())) {
+            return false;
+        }
         env.storage().persistent().has(&DataKey::Identity(wallet))
+    }
+
+    /// Admin attests a registered wallet identity (issue #2037).
+    pub fn attest_identity(
+        env: Env,
+        admin: Address,
+        wallet: Address,
+        user_id_hash: BytesN<32>,
+    ) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
+        admin.require_auth();
+        let stored_admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .ok_or(IdentityError::NotInitialized)?;
+        if admin != stored_admin {
+            return Err(IdentityError::Unauthorized);
+        }
+        let stored: BytesN<32> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Identity(wallet.clone()))
+            .ok_or(IdentityError::NotRegistered)?;
+        if stored != user_id_hash {
+            return Err(IdentityError::AlreadyRegistered);
+        }
+        if env.storage().persistent().has(&DataKey::Revoked(wallet.clone())) {
+            return Err(IdentityError::Revoked);
+        }
+        env.storage().persistent().set(&DataKey::Attested(wallet.clone()), &true);
+        env.storage()
+            .persistent()
+            .extend_ttl(&DataKey::Attested(wallet), TTL_LEDGERS, TTL_LEDGERS);
+        Ok(())
     }
 
     /// Returns the user_id_hash for `wallet`.

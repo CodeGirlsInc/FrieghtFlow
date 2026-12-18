@@ -15,4 +15,8 @@ pub enum ReputationError {
     UserTypeMismatch = 9,
     RatingNotFound = 10,
     Paused = 11,
+    /// User type cannot be changed after history exists (issue #2035).
+    UserTypeLocked = 12,
+    /// Rating is only allowed for a completed shipment with valid parties (issue #2034).
+    InvalidShipmentState = 13,
 }

@@ -16,4 +16,6 @@ pub enum DataKey {
     /// admin revocation cannot be undone by the wallet simply re-registering.
     /// `reinstate_identity` clears it; self-deregistration never writes it.
     Revoked(Address),
+    /// wallet -> attestation flag (admin/backend attested) (issue #2037).
+    Attested(Address),
 }
