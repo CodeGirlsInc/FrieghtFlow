@@ -75,4 +75,6 @@ pub enum DataKey {
     /// when unset, so an escrow deployed before this key existed keeps paying
     /// fees to the admin until `set_treasury` is called.
     Treasury,
+    /// Maximum cancellation fee as a percentage in basis points.
+    MaxFeeBps,
 }

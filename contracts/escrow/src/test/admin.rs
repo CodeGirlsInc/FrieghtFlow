@@ -69,6 +69,19 @@ fn test_set_token_contract_updates_token() {
     // just verifies the entrypoint does not panic and persists the change.)
 }
 
+#[test]
+fn test_max_fee_bps_is_admin_configurable_with_hard_cap() {
+    let ctx = setup(AMOUNT);
+    assert_eq!(ctx.client.get_max_fee_bps(), 2_500);
+
+    ctx.client.set_max_fee_bps(&1_000);
+    assert_eq!(ctx.client.get_max_fee_bps(), 1_000);
+
+    let result = ctx.client.try_set_max_fee_bps(&2_501);
+    assert_eq!(result, Err(Ok(EscrowError::FeeLimitTooHigh)));
+    assert_eq!(ctx.client.get_max_fee_bps(), 1_000);
+}
+
 /// set_token_contract is blocked while the contract is paused.
 #[test]
 fn test_set_token_contract_blocked_when_paused() {

@@ -6,6 +6,9 @@ use soroban_sdk::{token, Address, Env};
 use crate::errors::EscrowError;
 use crate::types::{DataKey, EscrowRecord};
 
+pub const DEFAULT_MAX_FEE_BPS: u32 = 2_500;
+pub const HARD_MAX_FEE_BPS: u32 = 2_500;
+
 pub fn admin(env: &Env) -> Result<Address, EscrowError> {
     env.storage()
         .instance()
@@ -35,6 +38,13 @@ pub fn treasury(env: &Env) -> Result<Address, EscrowError> {
         return Ok(treasury);
     }
     admin(env)
+}
+
+pub fn max_fee_bps(env: &Env) -> u32 {
+    env.storage()
+        .instance()
+        .get(&DataKey::MaxFeeBps)
+        .unwrap_or(DEFAULT_MAX_FEE_BPS)
 }
 
 pub fn token(env: &Env) -> Result<token::Client<'_>, EscrowError> {
@@ -83,7 +93,9 @@ pub fn store_settlement_fee(env: &Env, shipment_id: u64, fee: i128) {
     }
     let key = DataKey::EscrowFee(shipment_id);
     env.storage().persistent().set(&key, &fee);
-    env.storage().persistent().extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
 }
 
 /// The ledger timestamp at which `shipment_id` was disputed, or `0` when it
@@ -118,7 +130,9 @@ pub fn dispute_split(env: &Env, shipment_id: u64) -> i128 {
 pub fn store_dispute_split(env: &Env, shipment_id: u64, carrier_amount: i128) {
     let key = DataKey::EscrowSplit(shipment_id);
     env.storage().persistent().set(&key, &carrier_amount);
-    env.storage().persistent().extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
 }
 
 /// Address of the linked shipment contract, when one has been configured.
@@ -129,7 +143,10 @@ pub fn shipment_contract(env: &Env) -> Option<Address> {
 /// Sum of the amounts still held for `Funded`/`Disputed` escrows (#1862).
 /// Defaults to `0` for contracts deployed before this counter existed.
 pub fn total_locked(env: &Env) -> i128 {
-    env.storage().instance().get(&DataKey::TotalLocked).unwrap_or(0)
+    env.storage()
+        .instance()
+        .get(&DataKey::TotalLocked)
+        .unwrap_or(0)
 }
 
 /// Add a newly funded escrow to the locked total.

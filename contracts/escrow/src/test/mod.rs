@@ -11,6 +11,7 @@ mod events;
 mod funding;
 mod property;
 mod settlement;
+mod sweep;
 
 pub const AMOUNT: i128 = 500_000_000; // 50 XLM in stroops (7 decimals)
 pub const SHIPMENT_ID: u64 = 42;

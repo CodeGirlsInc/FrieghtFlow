@@ -8,7 +8,7 @@ use soroban_sdk::{contract, contractimpl, Address, BytesN, Env};
 
 use crate::errors::EscrowError;
 use crate::types::{DataKey, EscrowRecord};
-use crate::{funding, settlement, storage};
+use crate::{events, funding, settlement, storage};
 
 #[contract]
 pub struct EscrowContract;
@@ -34,6 +34,9 @@ impl EscrowContract {
         env.storage()
             .instance()
             .set(&DataKey::TokenContract, &token_contract);
+        env.storage()
+            .instance()
+            .set(&DataKey::MaxFeeBps, &storage::DEFAULT_MAX_FEE_BPS);
         common::extend_instance_ttl(&env);
         Ok(())
     }
@@ -142,6 +145,28 @@ impl EscrowContract {
     /// Read the address that receives cancellation fees.
     pub fn get_treasury(env: Env) -> Result<Address, EscrowError> {
         storage::treasury(&env)
+    }
+
+    /// Admin-only: set the maximum cancellation fee in basis points.
+    /// The hard ceiling is 2,500 bps (25%), matching the published backend
+    /// cancellation tiers.
+    pub fn set_max_fee_bps(env: Env, max_fee_bps: u32) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
+        storage::admin(&env)?.require_auth();
+        storage::require_not_paused(&env)?;
+        if max_fee_bps > storage::HARD_MAX_FEE_BPS {
+            return Err(EscrowError::FeeLimitTooHigh);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::MaxFeeBps, &max_fee_bps);
+        events::max_fee_set(&env, max_fee_bps);
+        Ok(())
+    }
+
+    /// Read the configured maximum cancellation fee in basis points.
+    pub fn get_max_fee_bps(env: Env) -> u32 {
+        storage::max_fee_bps(&env)
     }
 
     /// Shipper locks funds for a shipment. See [`funding::fund`].
@@ -258,6 +283,22 @@ impl EscrowContract {
     /// direct token transfers can only make the left side larger (#1862).
     pub fn get_total_locked(env: Env) -> i128 {
         storage::total_locked(&env)
+    }
+
+    /// Admin-only: transfer the token balance not backing funded or disputed
+    /// escrows to `to` (normally the configured treasury).
+    pub fn sweep_excess(env: Env, to: Address) -> Result<i128, EscrowError> {
+        common::extend_instance_ttl(&env);
+        storage::admin(&env)?.require_auth();
+
+        let contract = env.current_contract_address();
+        let balance = storage::token(&env)?.balance(&contract);
+        let excess = balance.saturating_sub(storage::total_locked(&env));
+        if excess > 0 {
+            storage::token(&env)?.transfer(&contract, &to, &excess);
+            events::excess_swept(&env, &to, excess);
+        }
+        Ok(excess)
     }
 
     /// Admin-only: replace this contract's Wasm, keeping its address and storage.

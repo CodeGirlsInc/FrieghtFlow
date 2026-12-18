@@ -38,5 +38,16 @@ pub fn resolved(env: &Env, record: &EscrowRecord) {
 
 /// `(escrow, treasury)` → the new fee recipient.
 pub fn treasury_set(env: &Env, treasury: &Address) {
-    env.events().publish((SUBJECT, symbol_short!("treasury")), treasury.clone());
+    env.events()
+        .publish((SUBJECT, symbol_short!("treasury")), treasury.clone());
+}
+
+pub fn max_fee_set(env: &Env, max_fee_bps: u32) {
+    env.events()
+        .publish((SUBJECT, symbol_short!("maxfee")), max_fee_bps);
+}
+
+pub fn excess_swept(env: &Env, to: &Address, amount: i128) {
+    env.events()
+        .publish((SUBJECT, symbol_short!("swept"), to.clone()), amount);
 }

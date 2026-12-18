@@ -102,6 +102,32 @@ fn test_refund_with_fee_above_amount_is_rejected() {
 }
 
 #[test]
+fn test_refund_with_fee_above_configured_maximum_is_rejected() {
+    let ctx = setup(AMOUNT);
+    ctx.fund();
+    let fee = AMOUNT / 4 + 1;
+
+    let result = ctx
+        .client
+        .try_refund_payment_with_fee(&SHIPMENT_ID, &fee);
+    assert_eq!(result, Err(Ok(EscrowError::FeeExceedsMaximum)));
+    assert_eq!(ctx.token().balance(&ctx.shipper), 0);
+    assert_eq!(ctx.token().balance(&ctx.admin), 0);
+    assert_eq!(ctx.client.get_total_locked(), AMOUNT);
+}
+
+#[test]
+fn test_refund_with_fee_at_configured_maximum_is_accepted() {
+    let ctx = setup(AMOUNT);
+    ctx.fund();
+    let fee = AMOUNT / 4;
+
+    ctx.client.refund_payment_with_fee(&SHIPMENT_ID, &fee);
+    assert_eq!(ctx.token().balance(&ctx.admin), fee);
+    assert_eq!(ctx.token().balance(&ctx.shipper), AMOUNT - fee);
+}
+
+#[test]
 fn test_refund_with_negative_fee_is_rejected() {
     let ctx = setup(AMOUNT);
     ctx.fund();
@@ -121,9 +147,7 @@ fn test_refund_with_fee_rejects_disputed_escrow() {
     ctx.client.raise_dispute(&ctx.shipper, &SHIPMENT_ID);
 
     let fee = AMOUNT / 10;
-    let result = ctx
-        .client
-        .try_refund_payment_with_fee(&SHIPMENT_ID, &fee);
+    let result = ctx.client.try_refund_payment_with_fee(&SHIPMENT_ID, &fee);
     assert_eq!(result, Err(Ok(EscrowError::InvalidStatus)));
     assert_eq!(ctx.token().balance(&ctx.admin), 0);
     assert_eq!(
@@ -180,7 +204,8 @@ fn test_refund_with_fee_on_released_escrow_fails() {
 fn test_refund_with_fee_settles_when_shipment_contract_is_configured() {
     let ctx = setup(AMOUNT);
     let shipment_contract = Address::generate(&ctx.env);
-    ctx.client.set_shipment_contract(&shipment_contract);
+    ctx.client
+        .set_shipment_contract(&shipment_contract);
     ctx.fund();
 
     let fee = AMOUNT / 10;
@@ -274,8 +299,7 @@ fn test_settlement_still_works_after_shipment_contract_is_configured() {
     let shipment_contract = Address::generate(&ctx.env);
 
     // Configure a shipment contract address.
-    ctx.client
-        .set_shipment_contract(&shipment_contract);
+    ctx.client.set_shipment_contract(&shipment_contract);
 
     ctx.fund();
 
