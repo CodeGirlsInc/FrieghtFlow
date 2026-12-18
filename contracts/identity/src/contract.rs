@@ -1,4 +1,4 @@
-use common::TTL_LEDGERS;
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
 use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Vec};
 
 use crate::errors::IdentityError;
@@ -124,8 +124,8 @@ impl IdentityContract {
 
         env.storage().persistent().extend_ttl(
             &DataKey::Identity(wallet.clone()),
-            TTL_LEDGERS,
-            TTL_LEDGERS,
+            TTL_THRESHOLD,
+            TTL_EXTEND_TO,
         );
 
         Self::index_wallet(&env, &user_id_hash, &wallet);
@@ -184,8 +184,8 @@ impl IdentityContract {
 
         env.storage().persistent().extend_ttl(
             &DataKey::Identity(wallet.clone()),
-            TTL_LEDGERS,
-            TTL_LEDGERS,
+            TTL_THRESHOLD,
+            TTL_EXTEND_TO,
         );
 
         Self::unindex_wallet(&env, &old_user_id_hash, &wallet);
@@ -281,7 +281,7 @@ impl IdentityContract {
         env.storage().persistent().set(&revoked_key, &true);
         env.storage()
             .persistent()
-            .extend_ttl(&revoked_key, TTL_LEDGERS, TTL_LEDGERS);
+            .extend_ttl(&revoked_key, TTL_THRESHOLD, TTL_EXTEND_TO);
 
         events::revoked(&env, &wallet, &user_id_hash);
         Ok(())
@@ -365,7 +365,7 @@ impl IdentityContract {
         env.storage().persistent().set(&key, &wallets);
         env.storage()
             .persistent()
-            .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+            .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
     }
 
     /// Remove `wallet` from the reverse index for `user_id_hash`, dropping
@@ -391,7 +391,7 @@ impl IdentityContract {
             env.storage().persistent().set(&key, &remaining);
             env.storage()
                 .persistent()
-                .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+                .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
         }
     }
 

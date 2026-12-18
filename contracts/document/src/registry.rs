@@ -1,6 +1,6 @@
 //! Registering a document against a shipment.
 
-use common::TTL_LEDGERS;
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
 use soroban_sdk::{Address, Bytes, BytesN, Env, Vec};
 
 use crate::errors::DocumentError;
@@ -87,20 +87,19 @@ pub fn register(
     storage::store(env, &doc);
 
     // Append to the shipment's document list.
-    let mut list: Vec<u64> = env
-        .storage()
-        .persistent()
-        .get(&DataKey::ShipmentDocs(shipment_id))
-        .unwrap_or_else(|| Vec::new(env));
-    list.push_back(id);
+    // Paged index (issue #2027): append as count+item to avoid rewriting the whole list.
+    let count_key = DataKey::ShipmentDocCount(shipment_id);
+    let count: u32 = env.storage().persistent().get(&count_key).unwrap_or(0u32);
+    let item_key = DataKey::ShipmentDocItem(shipment_id, count);
+    env.storage().persistent().set(&item_key, &id);
     env.storage()
         .persistent()
-        .set(&DataKey::ShipmentDocs(shipment_id), &list);
-    env.storage().persistent().extend_ttl(
-        &DataKey::ShipmentDocs(shipment_id),
-        TTL_LEDGERS,
-        TTL_LEDGERS,
-    );
+        .extend_ttl(&item_key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    let new_count = count + 1;
+    env.storage().persistent().set(&count_key, &new_count);
+    env.storage()
+        .persistent()
+        .extend_ttl(&count_key, TTL_THRESHOLD, TTL_EXTEND_TO);
 
     events::registered(env, &doc);
     Ok(id)
@@ -143,7 +142,7 @@ pub fn supersede(
     env.storage().persistent().set(&key, &new_doc_id);
     env.storage()
         .persistent()
-        .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 
     events::superseded(env, doc_id, new_doc_id);
     Ok(())

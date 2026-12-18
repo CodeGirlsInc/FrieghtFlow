@@ -1,6 +1,6 @@
 //! Storage accessors shared by the contract's entrypoint modules.
 
-use common::TTL_LEDGERS;
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
 use soroban_sdk::{Address, Env, Vec};
 
 use crate::errors::DocumentError;
@@ -46,7 +46,7 @@ pub fn store(env: &Env, doc: &DocumentRecord) {
         .set(&DataKey::Document(doc.id), doc);
     env.storage()
         .persistent()
-        .extend_ttl(&DataKey::Document(doc.id), TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&DataKey::Document(doc.id), TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 pub fn next_id(env: &Env) -> u64 {
@@ -59,31 +59,8 @@ pub fn next_id(env: &Env) -> u64 {
     env.storage().persistent().set(&DataKey::Counter, &next);
     env.storage()
         .persistent()
-        .extend_ttl(&DataKey::Counter, TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&DataKey::Counter, TTL_THRESHOLD, TTL_EXTEND_TO);
     next
 }
 
-/// Slice `list[offset..offset+limit]`, clamped to the list's bounds.
-///
-/// Registration is uncapped — like the shipment contract's per-shipper and
-/// per-carrier shipment lists, growth is naturally rate-limited by the
-/// authorized parties' willingness to pay a transaction fee per document —
-/// but returning the whole list from `get_documents_by_shipment` in one call
-/// would make read cost grow unbounded with it. Pagination bounds that cost
-/// the same way `shipment::storage::paginate` bounds the shipment lists'.
-pub fn paginate(env: &Env, list: Vec<u64>, offset: u32, limit: u32) -> Vec<u64> {
-    let mut paged = Vec::new(env);
-    let len = list.len();
 
-    if offset >= len {
-        return paged;
-    }
-
-    let end = (offset + limit).min(len);
-    for i in offset..end {
-        if let Some(item) = list.get(i) {
-            paged.push_back(item);
-        }
-    }
-    paged
-}
