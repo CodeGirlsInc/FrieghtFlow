@@ -1,5 +1,5 @@
-use common::TTL_LEDGERS;
-use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Vec};
+use common::{require_admin, require_not_paused, set_paused, TTL_LEDGERS};
+use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Symbol, Vec};
 
 use crate::errors::IdentityError;
 use crate::events;
@@ -20,64 +20,92 @@ impl IdentityContract {
     /// One-time initialization — sets the admin.
     pub fn initialize(env: Env, admin: Address) -> Result<(), IdentityError> {
         admin.require_auth();
-        if env.storage().instance().has(&DataKey::Admin) {
+        if common::admin(&env).is_some() {
             return Err(IdentityError::AlreadyInitialized);
         }
-        env.storage().instance().set(&DataKey::Admin, &admin);
-        env.storage().instance().set(&DataKey::Paused, &false);
+        env.storage().instance().set(&common::ADMIN_KEY, &admin);
+        common::set_paused(&env, false);
         common::extend_instance_ttl(&env);
+        events::initialized(&env, &admin);
         Ok(())
     }
 
-    /// Transfer admin rights to a new address. Callable only by the current admin.
-    pub fn rotate_admin(
+    /// Propose a new admin. Callable only by the current admin, starting a
+    /// two-step handover completed by [`accept_admin`].
+    pub fn propose_admin(
         env: Env,
         current_admin: Address,
         new_admin: Address,
     ) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
-        current_admin.require_auth();
-        let admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?;
-        if current_admin != admin {
+        let admin = common::require_admin(&env, IdentityError::NotInitialized)?;
+        admin.require_auth();
+        if admin != current_admin {
             return Err(IdentityError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        if new_admin == current_admin {
+            return Err(IdentityError::Unauthorized);
+        }
+        env.storage().instance().set(&DataKey::PendingAdmin, &new_admin);
+        events::admin_proposed(&env, &new_admin);
+        Ok(())
+    }
+
+    /// Accept a pending admin transfer. Callable only by the proposed new admin.
+    pub fn accept_admin(env: Env, new_admin: Address) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
+        new_admin.require_auth();
+        let pending = env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::PendingAdmin)
+            .ok_or(IdentityError::NotFound)?;
+        if pending != new_admin {
+            return Err(IdentityError::Unauthorized);
+        }
+        env.storage().instance().set(&common::ADMIN_KEY, &new_admin);
+        env.storage().instance().remove(&DataKey::PendingAdmin);
+        events::admin_changed(&env, &new_admin);
+        Ok(())
+    }
+
+    /// Cancel a pending admin transfer. Callable only by the current admin.
+    pub fn cancel_admin(env: Env, current_admin: Address) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
+        let admin = common::require_admin(&env, IdentityError::NotInitialized)?;
+        admin.require_auth();
+        if admin != current_admin {
+            return Err(IdentityError::Unauthorized);
+        }
+        if env.storage().instance().remove(&DataKey::PendingAdmin).is_none() {
+            return Err(IdentityError::NotFound);
+        }
         Ok(())
     }
 
     /// Admin-only: pause all state-mutating entrypoints.
     pub fn pause(env: Env, admin: Address) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
-        admin.require_auth();
-        let stored_admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?;
-        if admin != stored_admin {
+        let current = common::require_admin(&env, IdentityError::NotInitialized)?;
+        current.require_auth();
+        if current != admin {
             return Err(IdentityError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Paused, &true);
+        common::set_paused(&env, true);
+        events::paused(&env, &current);
         Ok(())
     }
 
     /// Admin-only: resume state-mutating entrypoints.
     pub fn unpause(env: Env, admin: Address) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
-        admin.require_auth();
-        let stored_admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?;
-        if admin != stored_admin {
+        let current = common::require_admin(&env, IdentityError::NotInitialized)?;
+        current.require_auth();
+        if current != admin {
             return Err(IdentityError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Paused, &false);
+        common::set_paused(&env, false);
+        events::unpaused(&env, &current);
         Ok(())
     }
 
@@ -95,7 +123,7 @@ impl IdentityContract {
     ) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
         wallet.require_auth();
-        Self::require_not_paused(&env)?;
+        common::require_not_paused(&env, IdentityError::Paused)?;
 
         // #1857: an admin revocation has to stick. Deregistered wallets are
         // not marked, so only admin-revoked ones are blocked here.
@@ -147,7 +175,7 @@ impl IdentityContract {
     ) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
         wallet.require_auth();
-        Self::require_not_paused(&env)?;
+        common::require_not_paused(&env, IdentityError::Paused)?;
 
         // A revoked wallet must not sidestep the tombstone by "updating" the
         // identity it no longer has — nor by keeping a stale record, though
@@ -253,14 +281,8 @@ impl IdentityContract {
     /// Admin-only: remove a wallet's identity record.
     pub fn revoke_identity(env: Env, wallet: Address) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
-        let admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?;
-
-        admin.require_auth();
-        Self::require_not_paused(&env)?;
+        common::require_admin(&env, IdentityError::NotInitialized)?.require_auth();
+        common::require_not_paused(&env, IdentityError::Paused)?;
 
         let user_id_hash: BytesN<32> = env
             .storage()
@@ -293,16 +315,12 @@ impl IdentityContract {
     /// identity — the wallet still has to sign a fresh `register_identity`.
     pub fn reinstate_identity(env: Env, admin: Address, wallet: Address) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
-        let stored_admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?;
+        let stored_admin = common::require_admin(&env, IdentityError::NotInitialized)?;
         admin.require_auth();
         if admin != stored_admin {
             return Err(IdentityError::Unauthorized);
         }
-        Self::require_not_paused(&env)?;
+        common::require_not_paused(&env, IdentityError::Paused)?;
 
         let revoked_key = DataKey::Revoked(wallet);
         if !env.storage().persistent().has(&revoked_key) {
@@ -332,7 +350,7 @@ impl IdentityContract {
     pub fn deregister_identity(env: Env, wallet: Address) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
         wallet.require_auth();
-        Self::require_not_paused(&env)?;
+        common::require_not_paused(&env, IdentityError::Paused)?;
 
         let user_id_hash: BytesN<32> = env
             .storage()
@@ -416,26 +434,10 @@ impl IdentityContract {
         Ok(())
     }
 
-    fn require_not_paused(env: &Env) -> Result<(), IdentityError> {
-        if env
-            .storage()
-            .instance()
-            .get(&DataKey::Paused)
-            .unwrap_or(false)
-        {
-            return Err(IdentityError::Paused);
-        }
-        Ok(())
-    }
-
     /// Admin-only: replace this contract's Wasm, keeping its address and storage.
     /// Allowed while paused so a fix can ship during an incident.
     pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), IdentityError> {
-        env
-            .storage()
-            .instance()
-            .get::<_, Address>(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?.require_auth();
+        common::require_admin(&env, IdentityError::NotInitialized)?.require_auth();
         common::extend_instance_ttl(&env);
         common::upgrade(&env, soroban_sdk::symbol_short!("identity"), new_wasm_hash);
         Ok(())
@@ -443,11 +445,7 @@ impl IdentityContract {
 
     /// Admin-only: migration hook to call once after `upgrade`.
     pub fn migrate(env: Env) -> Result<bool, IdentityError> {
-        env
-            .storage()
-            .instance()
-            .get::<_, Address>(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?.require_auth();
+        common::require_admin(&env, IdentityError::NotInitialized)?.require_auth();
         common::extend_instance_ttl(&env);
         Ok(common::migrate(&env))
     }

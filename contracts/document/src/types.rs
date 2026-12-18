@@ -61,13 +61,14 @@ pub struct DocumentRecord {
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
-    Admin,
     /// Address of the shipment contract that `register_document` validates against.
     ShipmentContract,
     Counter,
     Document(u64),
     ShipmentDocs(u64), // shipment_id → Vec<u64> of doc IDs
-    Paused,
+    /// `Address` → the proposed new admin awaiting acceptance (two-step
+    /// handover, [`crate::contract::propose_admin`]/`accept_admin`).
+    PendingAdmin,
     /// doc_id → id of the document that supersedes it.
     ///
     /// Kept under its own key rather than as a `DocumentRecord` field so the

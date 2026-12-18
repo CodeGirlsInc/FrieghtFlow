@@ -43,7 +43,6 @@ impl Default for Milestones {
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
-    Admin,
     Counter,
     Shipment(u64),
     ShipperList(Address),
@@ -52,7 +51,9 @@ pub enum DataKey {
     Dispute(u64),
     /// `shipment_id` → [`Milestones`], written on accept/pickup/delivery/confirm.
     Milestones(u64),
-    Paused,
+    /// `Address` → the proposed new admin awaiting acceptance (two-step
+    /// handover, [`crate::contract::propose_admin`]/`accept_admin`).
+    PendingAdmin,
     /// Vec<u64> of shipments still in `Created`, for carrier discovery.
     /// Appended on create and removed on accept/cancel.
     OpenList,

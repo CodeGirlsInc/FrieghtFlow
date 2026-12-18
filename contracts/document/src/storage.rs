@@ -1,28 +1,20 @@
 //! Storage accessors shared by the contract's entrypoint modules.
 
-use common::TTL_LEDGERS;
+use common::{require_admin, require_not_paused, set_paused, TTL_LEDGERS};
 use soroban_sdk::{Address, Env, Vec};
 
 use crate::errors::DocumentError;
 use crate::types::{DataKey, DocumentRecord};
 
+/// Reads the stored admin address (delegates to [`common::admin`]).
 pub fn admin(env: &Env) -> Result<Address, DocumentError> {
-    env.storage()
-        .instance()
-        .get(&DataKey::Admin)
-        .ok_or(DocumentError::NotInitialized)
+    common::require_admin(env, DocumentError::NotInitialized)
 }
 
+/// Requires that the contract is not paused (delegates to
+/// [`common::require_not_paused`]).
 pub fn require_not_paused(env: &Env) -> Result<(), DocumentError> {
-    if env
-        .storage()
-        .instance()
-        .get(&DataKey::Paused)
-        .unwrap_or(false)
-    {
-        return Err(DocumentError::Paused);
-    }
-    Ok(())
+    common::require_not_paused(env, DocumentError::Paused)
 }
 
 /// Address of the shipment contract `register_document` validates against.
