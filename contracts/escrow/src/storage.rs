@@ -1,6 +1,6 @@
 //! Storage accessors shared by the contract's entrypoint modules.
 
-use common::TTL_LEDGERS;
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
 use soroban_sdk::{token, Address, Env};
 
 use crate::errors::EscrowError;
@@ -69,8 +69,8 @@ pub fn store(env: &Env, record: &EscrowRecord) {
         .set(&DataKey::Escrow(record.shipment_id), record);
     env.storage().persistent().extend_ttl(
         &DataKey::Escrow(record.shipment_id),
-        TTL_LEDGERS,
-        TTL_LEDGERS,
+        TTL_THRESHOLD,
+        TTL_EXTEND_TO,
     );
 }
 
@@ -95,7 +95,7 @@ pub fn store_settlement_fee(env: &Env, shipment_id: u64, fee: i128) {
     env.storage().persistent().set(&key, &fee);
     env.storage()
         .persistent()
-        .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 /// The ledger timestamp at which `shipment_id` was disputed, or `0` when it
@@ -114,7 +114,7 @@ pub fn store_disputed_at(env: &Env, shipment_id: u64, when: u64) {
     env.storage().persistent().set(&key, &when);
     env.storage()
         .persistent()
-        .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 /// Carrier amount chosen the last time a disputed escrow was split, or `0`
@@ -132,7 +132,7 @@ pub fn store_dispute_split(env: &Env, shipment_id: u64, carrier_amount: i128) {
     env.storage().persistent().set(&key, &carrier_amount);
     env.storage()
         .persistent()
-        .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 /// Address of the linked shipment contract, when one has been configured.

@@ -44,6 +44,33 @@ impl ShipmentContract {
         Ok(())
     }
 
+    /// Admin-only: set the identity contract used to verify carriers on
+    /// [`accept_shipment`] (issue #2029). Pass `None` to disable the check.
+    pub fn set_identity_contract(
+        env: Env,
+        admin: Address,
+        identity_contract: Option<Address>,
+    ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
+        admin.require_auth();
+        if admin != storage::admin(&env)? {
+            return Err(ShipmentError::Unauthorized);
+        }
+        match identity_contract {
+            Some(addr) => env
+                .storage()
+                .instance()
+                .set(&DataKey::IdentityContract, &addr),
+            None => env.storage().instance().remove(&DataKey::IdentityContract),
+        }
+        Ok(())
+    }
+
+    /// Returns the configured identity contract, if any.
+    pub fn get_identity_contract(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::IdentityContract)
+    }
+
     /// Admin-only: pause all state-mutating entrypoints.
     pub fn pause(env: Env, admin: Address) -> Result<(), ShipmentError> {
         common::extend_instance_ttl(&env);
@@ -214,12 +241,7 @@ impl ShipmentContract {
         offset: u32,
         limit: u32,
     ) -> Vec<u64> {
-        let list: Vec<u64> = env
-            .storage()
-            .persistent()
-            .get(&DataKey::ShipperList(shipper))
-            .unwrap_or_else(|| Vec::new(&env));
-        storage::paginate(&env, list, offset, limit)
+        storage::page_shipper(&env, &shipper, offset, limit)
     }
 
     pub fn get_shipments_by_carrier(
@@ -228,12 +250,7 @@ impl ShipmentContract {
         offset: u32,
         limit: u32,
     ) -> Vec<u64> {
-        let list: Vec<u64> = env
-            .storage()
-            .persistent()
-            .get(&DataKey::CarrierList(carrier))
-            .unwrap_or_else(|| Vec::new(&env));
-        storage::paginate(&env, list, offset, limit)
+        storage::page_carrier(&env, &carrier, offset, limit)
     }
 
     /// Paginated ids of shipments still in `Created`.
@@ -241,12 +258,7 @@ impl ShipmentContract {
     /// Appended on create and removed on accept/cancel, so a carrier can list
     /// open work without scanning every shipment id.
     pub fn get_open_shipments(env: Env, offset: u32, limit: u32) -> Vec<u64> {
-        let list: Vec<u64> = env
-            .storage()
-            .persistent()
-            .get(&DataKey::OpenList)
-            .unwrap_or_else(|| Vec::new(&env));
-        storage::paginate(&env, list, offset, limit)
+        storage::page_open(&env, offset, limit)
     }
 
     pub fn get_total_shipments(env: Env) -> u64 {

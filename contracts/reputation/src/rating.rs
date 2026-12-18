@@ -1,6 +1,6 @@
 //! Submitting 1-5 star ratings for completed shipments.
 
-use common::TTL_LEDGERS;
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
 use soroban_sdk::{Address, Env, Vec};
 
 use crate::errors::ReputationError;
@@ -68,7 +68,7 @@ pub fn submit(
         .set(&DataKey::Rating(rating_id), &record);
     env.storage()
         .persistent()
-        .extend_ttl(&DataKey::Rating(rating_id), TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&DataKey::Rating(rating_id), TTL_THRESHOLD, TTL_EXTEND_TO);
 
     // Index the rating by its recipient so the user's reviews are listable.
     storage::append_rating_for(env, &record.rated, rating_id);
@@ -80,8 +80,8 @@ pub fn submit(
         .set(&DataKey::ShipmentRaters(shipment_id), &raters);
     env.storage().persistent().extend_ttl(
         &DataKey::ShipmentRaters(shipment_id),
-        TTL_LEDGERS,
-        TTL_LEDGERS,
+        TTL_THRESHOLD,
+        TTL_EXTEND_TO,
     );
 
     // Update the rated user's reputation.
@@ -137,7 +137,7 @@ pub fn void(env: &Env, rating_id: u64) -> Result<(), ReputationError> {
         env.storage().persistent().set(&raters_key, &remaining);
         env.storage()
             .persistent()
-            .extend_ttl(&raters_key, TTL_LEDGERS, TTL_LEDGERS);
+            .extend_ttl(&raters_key, TTL_THRESHOLD, TTL_EXTEND_TO);
     }
 
     // Reverse the rating's effect on the rated user's aggregate.

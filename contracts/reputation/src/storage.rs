@@ -1,6 +1,6 @@
 //! Storage accessors shared by the contract's entrypoint modules.
 
-use common::TTL_LEDGERS;
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
 use soroban_sdk::{Address, Env, Vec};
 
 use crate::errors::ReputationError;
@@ -44,7 +44,7 @@ pub fn save_reputation(env: &Env, rep: &Reputation) {
     env.storage().persistent().set(&key, rep);
     env.storage()
         .persistent()
-        .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 /// Append `rating_id` to the list of ratings received by `user`.
@@ -59,7 +59,7 @@ pub fn append_rating_for(env: &Env, user: &Address, rating_id: u64) {
     env.storage().persistent().set(&key, &list);
     env.storage()
         .persistent()
-        .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 /// Drop `rating_id` from `user`'s received-ratings list, removing the key
@@ -85,27 +85,10 @@ pub fn remove_rating_for(env: &Env, user: &Address, rating_id: u64) {
         env.storage().persistent().set(&key, &remaining);
         env.storage()
             .persistent()
-            .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+            .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
     }
 }
 
-/// Slice `list[offset..offset+limit]`, clamped to the list's bounds.
-pub fn paginate(env: &Env, list: Vec<u64>, offset: u32, limit: u32) -> Vec<u64> {
-    let mut paged = Vec::new(env);
-    let len = list.len();
-
-    if offset >= len {
-        return paged;
-    }
-
-    let end = (offset + limit).min(len);
-    for i in offset..end {
-        if let Some(item) = list.get(i) {
-            paged.push_back(item);
-        }
-    }
-    paged
-}
 
 pub fn next_rating_id(env: &Env) -> u64 {
     let current: u64 = env
@@ -119,6 +102,6 @@ pub fn next_rating_id(env: &Env) -> u64 {
         .set(&DataKey::RatingCounter, &next);
     env.storage()
         .persistent()
-        .extend_ttl(&DataKey::RatingCounter, TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&DataKey::RatingCounter, TTL_THRESHOLD, TTL_EXTEND_TO);
     next
 }

@@ -46,14 +46,32 @@ pub enum DataKey {
     Admin,
     Counter,
     Shipment(u64),
+    /// Legacy full-list key kept only for migration awareness; new writes use
+    /// the paged count+item layout below (issue #2027).
     ShipperList(Address),
+    /// Legacy full-list key kept only for migration awareness.
     CarrierList(Address),
     /// `shipment_id` → [`Dispute`], written only when a dispute is raised.
     Dispute(u64),
     /// `shipment_id` → [`Milestones`], written on accept/pickup/delivery/confirm.
     Milestones(u64),
     Paused,
-    /// Vec<u64> of shipments still in `Created`, for carrier discovery.
-    /// Appended on create and removed on accept/cancel.
+    /// Optional address of the identity contract. When set, [`crate::carrier::accept`]
+    /// requires `verify_identity(carrier)` to return true before a carrier may
+    /// accept a shipment (issue #2029). Admin-set via [`crate::contract::set_identity_contract`].
+    IdentityContract,
+    /// Legacy full-list key kept only for migration awareness.
     OpenList,
+    /// Paged index: number of shipment IDs for a shipper.
+    ShipperCount(Address),
+    /// Paged index: shipment ID at position for a shipper.
+    ShipperItem(Address, u32),
+    /// Paged index: number of shipment IDs for a carrier.
+    CarrierCount(Address),
+    /// Paged index: shipment ID at position for a carrier.
+    CarrierItem(Address, u32),
+    /// Paged index: number of open (Created) shipment IDs.
+    OpenCount,
+    /// Paged index: open shipment ID at position.
+    OpenItem(u32),
 }

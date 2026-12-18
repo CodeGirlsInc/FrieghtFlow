@@ -1,6 +1,6 @@
 //! Transitions only the shipper may drive.
 
-use common::TTL_LEDGERS;
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
 use soroban_sdk::{Address, Env, String};
 
 use crate::errors::ShipmentError;
@@ -85,12 +85,12 @@ pub fn create(
         .set(&DataKey::Shipment(id), &shipment);
     env.storage()
         .persistent()
-        .extend_ttl(&DataKey::Shipment(id), TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&DataKey::Shipment(id), TTL_THRESHOLD, TTL_EXTEND_TO);
 
-    storage::append_to_list(env, DataKey::ShipperList(shipper), id);
+    storage::append_shipper(env, &shipper, id);
     // Make the new posting discoverable to carriers; it leaves this list on
     // accept or cancel.
-    storage::append_to_list(env, DataKey::OpenList, id);
+    storage::append_open(env, id);
 
     events::created(env, &shipment);
     Ok(id)
@@ -198,7 +198,7 @@ pub fn cancel(env: &Env, shipper: Address, shipment_id: u64) -> Result<(), Shipm
 
     // A cancelled shipment is no longer open work, whether it was cancelled
     // from `Created` or (already-removed) `Accepted`.
-    storage::remove_from_list(env, DataKey::OpenList, shipment_id);
+    storage::remove_open(env, shipment_id);
 
     events::cancelled(env, &shipment);
     Ok(())
