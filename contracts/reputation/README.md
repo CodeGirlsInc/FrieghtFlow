@@ -30,7 +30,7 @@ score = avg_rating            ← 0-500  rating component (stored ×100)
 | `update_user_type(user, user_type)` | The user | Corrects a mis-registered user type in one user-signed call. |
 | `submit_rating(rater, shipment_id, rated, score)` | Rater | Records a 1-5 star rating and updates the rated user's aggregate. |
 | `void_rating(rating_id)` | Admin | Removes a rating and reverses its effect on the aggregate. |
-| `update_stats(caller, user, outcome)` | Authorised contract | Increments the completion counters for `user`. |
+| `update_stats(caller, user, shipment_id, outcome)` | Authorised contract | Increments the completion counters for `user`, once per shipment (`AlreadyCounted` on a repeat). |
 | `calculate_score(user)` | Read-only | Computes the composite score. |
 | `get_reputation(user)` / `get_rating(rating_id)` | Read-only | Profile / rating lookup. |
 | `has_rated_shipment(shipment_id, rater)` | Read-only | Whether `rater` already rated that shipment. |

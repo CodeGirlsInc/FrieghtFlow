@@ -6,9 +6,9 @@ use crate::events;
 use crate::types::DataKey;
 
 /// Maximum number of wallets that may be registered against one `user_id_hash`
-/// at any given time. This bounds `unindex_wallet`'\''s O(n) read-modify-write
-/// cost and `get_wallets_by_identity`'\''s read cost. Legitimate use cases
-/// (a KYC'\''d user adding a second device, a corporate entity with a handful
+/// at any given time. This bounds `unindex_wallet`'s O(n) read-modify-write
+/// cost and `get_wallets_by_identity`'s read cost. Legitimate use cases
+/// (a KYC'd user adding a second device, a corporate entity with a handful
 /// of authorised wallets) are well below this ceiling.
 pub const MAX_WALLETS_PER_HASH: u32 = 64;
 
@@ -113,9 +113,9 @@ impl IdentityContract {
     /// Register a wallet → user_id_hash mapping.
     ///
     /// At most `MAX_WALLETS_PER_HASH` (64) wallets may be registered against
-    /// one `user_id_hash` at a time. This bounds `unindex_wallet`'\''s O(n)
+    /// one `user_id_hash` at a time. This bounds `unindex_wallet`'s O(n)
     /// rebuild cost (issue #1455) and the read cost of `get_wallets_by_identity`.
-    /// Legitimate use cases (e.g. a KYC'\''d user registering multiple devices)
+    /// Legitimate use cases (e.g. a KYC'd user registering multiple devices)
     /// are well below this ceiling.
     pub fn register_identity(
         env: Env,
@@ -241,7 +241,7 @@ impl IdentityContract {
     /// `user_id_hash`, paged by `offset`/`limit`.
     ///
     /// Returns at most `limit` wallet addresses starting at position `offset`
-    /// in the registration-order list, clamped to the list'\''s bounds. An empty
+    /// in the registration-order list, clamped to the list's bounds. An empty
     /// `Vec` is returned when no wallets are registered or `offset` is past the
     /// end.
     ///
@@ -262,7 +262,7 @@ impl IdentityContract {
             .get(&DataKey::HashToWallets(user_id_hash))
             .unwrap_or_else(|| Vec::new(&env));
 
-        // Slice [offset .. offset+limit], clamped to the list'\''s actual length.
+        // Slice [offset .. offset+limit], clamped to the list's actual length.
         let mut paged = Vec::new(&env);
         let len = all.len();
 

@@ -25,4 +25,8 @@ pub enum ShipmentError {
     /// The carrier has no registered identity in the configured identity
     /// contract, so it may not accept a shipment (issue #2029).
     CarrierIdentityNotRegistered = 11,
+    /// Escrow is configured but not funded for this shipment (issue #2031).
+    EscrowNotFunded = 12,
+    /// Shipment has no expiry or expiry time has not passed (issue #2032).
+    NotExpired = 13,
 }

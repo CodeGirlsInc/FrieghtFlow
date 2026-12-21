@@ -20,6 +20,7 @@ fn test_pause_blocks_shipment_creation_and_admin_rotation_works() {
         &str(&ctx.env, "cargo"),
         &100u32,
         &1_000i128,
+        &None,
     );
     assert_eq!(result, Err(Ok(ShipmentError::Paused)));
 

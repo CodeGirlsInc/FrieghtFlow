@@ -63,6 +63,12 @@ pub enum DataKey {
     PendingAdmin,
     /// Legacy full-list key kept only for migration awareness.
     OpenList,
+    /// Optional escrow contract address. When set, `mark_in_transit` requires
+    /// the escrow to be Funded (issue #2031).
+    EscrowContract,
+    /// Optional reputation contract address. When set, delivery/dispute
+    /// resolution reports completion stats (issue #2030).
+    ReputationContract,
     /// Paged index: number of shipment IDs for a shipper.
     ShipperCount(Address),
     /// Paged index: shipment ID at position for a shipper.

@@ -11,6 +11,7 @@
 
 #![no_std]
 
+pub mod escrow;
 pub mod shipment;
 
 use soroban_sdk::{symbol_short, vec, Address, BytesN, Env, Symbol, TryFromVal, Val, Vec};

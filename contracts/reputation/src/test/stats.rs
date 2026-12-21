@@ -12,11 +12,11 @@ fn test_update_stats_carrier() {
     ctx.client.register_user(&carrier, &UserType::Carrier);
 
     ctx.client
-        .update_stats(&ctx.auth_contract, &carrier, &Outcome::OnTime);
+        .update_stats(&ctx.auth_contract, &carrier, &1u64, &Outcome::OnTime);
     ctx.client
-        .update_stats(&ctx.auth_contract, &carrier, &Outcome::OnTime);
+        .update_stats(&ctx.auth_contract, &carrier, &2u64, &Outcome::OnTime);
     ctx.client
-        .update_stats(&ctx.auth_contract, &carrier, &Outcome::Late);
+        .update_stats(&ctx.auth_contract, &carrier, &3u64, &Outcome::Late);
 
     let rep = ctx.client.get_reputation(&carrier);
     assert_eq!(rep.total_completed, 3);
@@ -31,9 +31,9 @@ fn test_update_stats_shipper() {
     ctx.client.register_user(&shipper, &UserType::Shipper);
 
     ctx.client
-        .update_stats(&ctx.auth_contract, &shipper, &Outcome::Success);
+        .update_stats(&ctx.auth_contract, &shipper, &1u64, &Outcome::Success);
     ctx.client
-        .update_stats(&ctx.auth_contract, &shipper, &Outcome::Cancelled);
+        .update_stats(&ctx.auth_contract, &shipper, &2u64, &Outcome::Cancelled);
 
     let rep = ctx.client.get_reputation(&shipper);
     assert_eq!(rep.total_completed, 2);
@@ -47,7 +47,7 @@ fn test_admin_may_update_stats() {
     let carrier = Address::generate(&ctx.env);
     ctx.client.register_user(&carrier, &UserType::Carrier);
 
-    ctx.client.update_stats(&ctx.admin, &carrier, &Outcome::OnTime);
+    ctx.client.update_stats(&ctx.admin, &carrier, &1u64, &Outcome::OnTime);
 
     assert_eq!(ctx.client.get_reputation(&carrier).total_completed, 1);
 }
@@ -61,7 +61,7 @@ fn test_unauthorized_update_stats_fails() {
 
     let result = ctx
         .client
-        .try_update_stats(&random, &carrier, &Outcome::OnTime);
+        .try_update_stats(&random, &carrier, &1u64, &Outcome::OnTime);
     assert_eq!(result, Err(Ok(ReputationError::Unauthorized)));
 }
 
@@ -75,13 +75,13 @@ fn test_update_stats_user_type_mismatch() {
     // OnTime is carrier-only.
     let result = ctx
         .client
-        .try_update_stats(&ctx.auth_contract, &shipper, &Outcome::OnTime);
+        .try_update_stats(&ctx.auth_contract, &shipper, &1u64, &Outcome::OnTime);
     assert_eq!(result, Err(Ok(ReputationError::UserTypeMismatch)));
 
     // Late is also carrier-only.
     let result = ctx
         .client
-        .try_update_stats(&ctx.auth_contract, &shipper, &Outcome::Late);
+        .try_update_stats(&ctx.auth_contract, &shipper, &2u64, &Outcome::Late);
     assert_eq!(result, Err(Ok(ReputationError::UserTypeMismatch)));
 }
 
@@ -95,7 +95,7 @@ fn test_update_stats_user_type_mismatch_carrier_gets_shipper_outcome() {
     // Success is shipper-only.
     let result = ctx
         .client
-        .try_update_stats(&ctx.auth_contract, &carrier, &Outcome::Success);
+        .try_update_stats(&ctx.auth_contract, &carrier, &1u64, &Outcome::Success);
     assert_eq!(result, Err(Ok(ReputationError::UserTypeMismatch)));
 }
 
@@ -111,7 +111,7 @@ fn test_calculate_score_perfect_carrier() {
     ctx.client.submit_rating(&rater, &1u64, &carrier, &5u32);
     // Perfect on-time record
     ctx.client
-        .update_stats(&ctx.auth_contract, &carrier, &Outcome::OnTime);
+        .update_stats(&ctx.auth_contract, &carrier, &2u64, &Outcome::OnTime);
 
     // avg_rating = 500 (5 stars × 100), on_time_pct = 100%, rating/completed = 100%
     // rating_component = 500, rate_component = 300, completion_component = 200
@@ -129,9 +129,9 @@ fn test_calculate_score_shipper() {
     ctx.client.submit_rating(&rater, &1u64, &shipper, &4u32); // 4 stars
     // 1 successful out of 2 completed.
     ctx.client
-        .update_stats(&ctx.auth_contract, &shipper, &Outcome::Success);
+        .update_stats(&ctx.auth_contract, &shipper, &1u64, &Outcome::Success);
     ctx.client
-        .update_stats(&ctx.auth_contract, &shipper, &Outcome::Cancelled);
+        .update_stats(&ctx.auth_contract, &shipper, &2u64, &Outcome::Cancelled);
 
     // rating_component = 400 (4 stars × 100)
     // rate_component = 1/2 success × 3 = 150
@@ -187,4 +187,18 @@ fn test_calculate_score_rate_component_loses_nothing_when_evenly_divisible() {
     }
 
     assert_eq!(ctx.client.calculate_score(&carrier), 150);
+}
+
+#[test]
+fn test_update_stats_duplicate_shipment_rejected() {
+    let ctx = setup();
+    let carrier = Address::generate(&ctx.env);
+    ctx.client.register_user(&carrier, &UserType::Carrier);
+
+    ctx.client
+        .update_stats(&ctx.auth_contract, &carrier, &7u64, &Outcome::OnTime);
+    let result = ctx
+        .client
+        .try_update_stats(&ctx.auth_contract, &carrier, &7u64, &Outcome::OnTime);
+    assert_eq!(result, Err(Ok(ReputationError::AlreadyCounted)));
 }

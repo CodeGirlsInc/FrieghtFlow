@@ -1,10 +1,11 @@
 //! Shipment completion statistics and the composite reputation score.
 
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
 use soroban_sdk::{Address, Env};
 
 use crate::errors::ReputationError;
 use crate::outcome::Outcome;
-use crate::types::UserType;
+use crate::types::{DataKey, UserType};
 use crate::{events, storage};
 
 /// Update shipment completion statistics using a typed [`Outcome`].
@@ -21,6 +22,7 @@ pub fn update(
     env: &Env,
     caller: Address,
     user: Address,
+    shipment_id: u64,
     outcome: Outcome,
 ) -> Result<(), ReputationError> {
     caller.require_auth();
@@ -33,10 +35,21 @@ pub fn update(
 
     let mut rep = storage::load_reputation(env, &user)?;
 
-    // Reject outcomes that don'\''t apply to this user'\''s type.
+    // Idempotency: one shipment may only count once per user (issue #2033).
+    let counted_key = DataKey::ShipmentCounted(shipment_id, user.clone());
+    if env.storage().persistent().has(&counted_key) {
+        return Err(ReputationError::AlreadyCounted);
+    }
+
+    // Reject outcomes that don't apply to this user's type.
     if !outcome.applies_to(&rep.user_type) {
         return Err(ReputationError::UserTypeMismatch);
     }
+
+    env.storage().persistent().set(&counted_key, &true);
+    env.storage()
+        .persistent()
+        .extend_ttl(&counted_key, TTL_THRESHOLD, TTL_EXTEND_TO);
 
     rep.total_completed += 1;
 

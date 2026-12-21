@@ -4,7 +4,7 @@ use soroban_sdk::{Address, BytesN, Env};
 
 use crate::errors::ShipmentError;
 use crate::types::ShipmentStatus;
-use crate::{events, storage};
+use crate::{events, reputation, storage};
 
 /// Either party can raise a dispute when the shipment is InTransit or Delivered.
 ///
@@ -66,6 +66,8 @@ pub fn resolve(
         return Err(ShipmentError::InvalidStatus);
     }
 
+    // capture carrier before potential unassign
+    let carrier_for_report = shipment.carrier.clone();
     shipment.status = if resolve_as_completed {
         ShipmentStatus::Completed
     } else {
@@ -79,6 +81,14 @@ pub fn resolve(
     };
     shipment.updated_at = env.ledger().timestamp();
     storage::save(env, &shipment);
+
+    reputation::report(
+        env,
+        shipment_id,
+        &shipment.shipper,
+        carrier_for_report.as_ref(),
+        resolve_as_completed,
+    );
 
     // A single `resolved` event; its payload's `status` says which way it went.
     events::resolved(env, &shipment);

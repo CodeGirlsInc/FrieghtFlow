@@ -41,7 +41,7 @@ Where a transition can go two ways it is still one event, and the payload's
 
 | Contract     | Actions |
 |--------------|---------|
-| `shipment`   | `created`, `updated`, `accepted`, `released`, `intransit`, `delivered`, `completed`, `disputed`, `resolved`, `cancelled`, `initialized`, `admin_changed`, `admin_proposed`, `paused`, `unpaused` |
+| `shipment`   | `created`, `updated`, `accepted`, `released`, `intransit`, `delivered`, `completed`, `disputed`, `resolved`, `cancelled`, `expired`, `initialized`, `admin_changed`, `admin_proposed`, `paused`, `unpaused` |
 | `escrow`     | `funded`, `released`, `refunded`, `disputed`, `resolved`, `treasury`, `maxfee`, `swept`, `initialized`, `admin_changed`, `admin_proposed`, `paused`, `unpaused` |
 | `document`   | `registered`, `verified`, `flagged`, `initialized`, `admin_changed`, `admin_proposed`, `paused`, `unpaused` |
 | `identity`   | `registered`, `revoked`, `deregistered`, `updated`, `initialized`, `admin_changed`, `admin_proposed`, `paused`, `unpaused` |

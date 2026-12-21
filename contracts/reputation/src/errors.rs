@@ -17,4 +17,6 @@ pub enum ReputationError {
     Paused = 11,
     /// `accept_admin`/`cancel_admin` was called with no handover pending.
     NoPendingAdmin = 12,
+    /// This (shipment, user) has already been counted for stats (issue #2033).
+    AlreadyCounted = 13,
 }

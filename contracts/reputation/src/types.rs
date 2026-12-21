@@ -59,4 +59,6 @@ pub enum DataKey {
     /// Kept as a separate index so a user's reviews are listable without
     /// scanning every rating id. Maintained on submit and void.
     RatingsFor(Address),
+    /// (shipment_id, user) -> true once stats were counted (idempotency, #2033).
+    ShipmentCounted(u64, Address),
 }

@@ -1,5 +1,6 @@
 //! Transitions only the carrier may drive.
 
+use common::escrow::{EscrowRecord, EscrowStatus};
 use soroban_sdk::{contractclient, Address, Env};
 
 use crate::errors::ShipmentError;
@@ -9,6 +10,11 @@ use crate::{events, storage};
 #[contractclient(name = "IdentityClient")]
 pub trait IdentityContractInterface {
     fn verify_identity(env: Env, wallet: Address) -> bool;
+}
+
+#[contractclient(name = "EscrowClient")]
+pub trait EscrowContractInterface {
+    fn get_escrow(env: Env, shipment_id: u64) -> EscrowRecord;
 }
 
 /// Carrier accepts an open shipment.
@@ -95,6 +101,19 @@ pub fn withdraw_acceptance(
 
 /// Carrier marks the shipment as picked up and in transit.
 pub fn mark_in_transit(env: &Env, carrier: Address, shipment_id: u64) -> Result<(), ShipmentError> {
+    // When an escrow contract is configured, require escrow to be funded
+    // before pickup (issue #2031). An unknown escrow counts as unfunded.
+    if let Some(escrow_contract) = env
+        .storage()
+        .instance()
+        .get::<_, Address>(&DataKey::EscrowContract)
+    {
+        match EscrowClient::new(env, &escrow_contract).try_get_escrow(&shipment_id) {
+            Ok(Ok(escrow)) if escrow.status == EscrowStatus::Funded => {}
+            _ => return Err(ShipmentError::EscrowNotFunded),
+        }
+    }
+
     advance(
         env,
         carrier,

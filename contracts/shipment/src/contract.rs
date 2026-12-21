@@ -114,6 +114,56 @@ impl ShipmentContract {
         env.storage().instance().get(&DataKey::IdentityContract)
     }
 
+    /// Admin-only: configure escrow contract for funded-pickup checks (#2031).
+    pub fn set_escrow_contract(
+        env: Env,
+        admin: Address,
+        escrow_contract: Option<Address>,
+    ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
+        admin.require_auth();
+        if admin != storage::admin(&env)? {
+            return Err(ShipmentError::Unauthorized);
+        }
+        match escrow_contract {
+            Some(addr) => env
+                .storage()
+                .instance()
+                .set(&DataKey::EscrowContract, &addr),
+            None => env.storage().instance().remove(&DataKey::EscrowContract),
+        }
+        Ok(())
+    }
+
+    pub fn get_escrow_contract(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::EscrowContract)
+    }
+
+    /// Admin-only: configure reputation contract for completion reporting (#2030).
+    pub fn set_reputation_contract(
+        env: Env,
+        admin: Address,
+        reputation_contract: Option<Address>,
+    ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
+        admin.require_auth();
+        if admin != storage::admin(&env)? {
+            return Err(ShipmentError::Unauthorized);
+        }
+        match reputation_contract {
+            Some(addr) => env
+                .storage()
+                .instance()
+                .set(&DataKey::ReputationContract, &addr),
+            None => env.storage().instance().remove(&DataKey::ReputationContract),
+        }
+        Ok(())
+    }
+
+    pub fn get_reputation_contract(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::ReputationContract)
+    }
+
     /// Admin-only: pause all state-mutating entrypoints.
     pub fn pause(env: Env, admin: Address) -> Result<(), ShipmentError> {
         common::extend_instance_ttl(&env);
@@ -149,6 +199,7 @@ impl ShipmentContract {
         cargo_description: String,
         weight_kg: u32,
         price: i128,
+        expires_at: Option<u64>,
     ) -> Result<u64, ShipmentError> {
         common::extend_instance_ttl(&env);
         shipper::create(
@@ -159,6 +210,7 @@ impl ShipmentContract {
             cargo_description,
             weight_kg,
             price,
+            expires_at,
         )
     }
 
@@ -202,6 +254,12 @@ impl ShipmentContract {
     ) -> Result<(), ShipmentError> {
         common::extend_instance_ttl(&env);
         shipper::cancel(&env, shipper, shipment_id)
+    }
+
+    /// Expire a shipment after its `expires_at` has passed (issue #2032).
+    pub fn expire_shipment(env: Env, shipment_id: u64) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
+        shipper::expire(&env, shipment_id)
     }
 
     /// Carrier accepts an open shipment. See [`carrier::accept`].

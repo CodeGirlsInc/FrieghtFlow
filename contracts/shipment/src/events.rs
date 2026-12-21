@@ -58,6 +58,11 @@ pub fn released(env: &Env, shipment: &Shipment) {
     publish(env, symbol_short!("released"), shipment);
 }
 
+/// A shipment expired after its expiry timestamp (issue #2032).
+pub fn expired(env: &Env, shipment: &Shipment) {
+    publish(env, symbol_short!("expired"), shipment);
+}
+
 /// `(shipment, initialized)` → the admin that was set at deployment.
 pub fn initialized(env: &Env, admin: &Address) {
     env.events().publish(

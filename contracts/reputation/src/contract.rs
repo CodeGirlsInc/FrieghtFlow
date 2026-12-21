@@ -194,10 +194,11 @@ impl ReputationContract {
         env: Env,
         caller: Address,
         user: Address,
+        shipment_id: u64,
         outcome: Outcome,
     ) -> Result<(), ReputationError> {
         common::extend_instance_ttl(&env);
-        stats::update(&env, caller, user, outcome)
+        stats::update(&env, caller, user, shipment_id, outcome)
     }
 
     /// Composite 0-1000 reputation score. See [`stats::score`].
