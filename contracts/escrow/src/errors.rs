@@ -37,4 +37,7 @@ pub enum EscrowError {
     FeeExceedsMaximum = 18,
     /// The configured maximum fee exceeds the contract's hard ceiling.
     FeeLimitTooHigh = 19,
+    /// A getter was called with a shipment id that was never funded, so there
+    /// is no escrow record to read (issue #2022).
+    EscrowNotFound = 20,
 }

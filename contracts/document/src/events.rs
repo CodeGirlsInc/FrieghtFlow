@@ -4,7 +4,7 @@
 //! here is `(document, <action>, <document id>)` with the full post-transition
 //! [`DocumentRecord`] as its payload.
 
-use soroban_sdk::{symbol_short, Env, Symbol};
+use soroban_sdk::{symbol_short, Address, Env, Symbol};
 
 use crate::types::DocumentRecord;
 
@@ -38,4 +38,43 @@ pub fn superseded(env: &Env, doc_id: u64, new_doc_id: u64) {
         (SUBJECT, Symbol::new(env, "superseded"), doc_id),
         new_doc_id,
     );
+}
+
+/// `(document, initialized)` → the admin that was set at deployment.
+pub fn initialized(env: &Env, admin: &Address) {
+    env.events().publish(
+        (SUBJECT, Symbol::new(env, "initialized"), admin.clone()),
+        admin.clone(),
+    );
+}
+
+/// `(document, admin_changed)` → the new admin address.
+pub fn admin_changed(env: &Env, new_admin: &Address) {
+    env.events().publish(
+        (SUBJECT, Symbol::new(env, "admin_changed"), new_admin.clone()),
+        new_admin.clone(),
+    );
+}
+
+/// `(document, admin_proposed)` → the proposed new admin awaiting acceptance.
+pub fn admin_proposed(env: &Env, new_admin: &Address) {
+    env.events().publish(
+        (SUBJECT, Symbol::new(env, "admin_proposed"), new_admin.clone()),
+        new_admin.clone(),
+    );
+}
+
+/// `(document, paused)` → the admin that paused the contract.
+pub fn paused(env: &Env, admin: &Address) {
+    env.events()
+        .publish((SUBJECT, symbol_short!("paused"), admin.clone()), admin.clone());
+}
+
+/// `(document, unpaused)` → the admin that unpaused the contract.
+pub fn unpaused(env: &Env, admin: &Address) {
+    env.events()
+        .publish(
+            (SUBJECT, symbol_short!("unpaused"), admin.clone()),
+            admin.clone(),
+        );
 }

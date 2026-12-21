@@ -45,3 +45,42 @@ pub fn updated(env: &Env, wallet: &Address, user_id_hash: &BytesN<32>) {
         user_id_hash.clone(),
     );
 }
+
+/// `(identity, initialized)` → the admin that was set at deployment.
+pub fn initialized(env: &Env, admin: &Address) {
+    env.events().publish(
+        (SUBJECT, Symbol::new(env, "initialized"), admin.clone()),
+        admin.clone(),
+    );
+}
+
+/// `(identity, admin_changed)` → the new admin address.
+pub fn admin_changed(env: &Env, new_admin: &Address) {
+    env.events().publish(
+        (SUBJECT, Symbol::new(env, "admin_changed"), new_admin.clone()),
+        new_admin.clone(),
+    );
+}
+
+/// `(identity, admin_proposed)` → the proposed new admin awaiting acceptance.
+pub fn admin_proposed(env: &Env, new_admin: &Address) {
+    env.events().publish(
+        (SUBJECT, Symbol::new(env, "admin_proposed"), new_admin.clone()),
+        new_admin.clone(),
+    );
+}
+
+/// `(identity, paused)` → the admin that paused the contract.
+pub fn paused(env: &Env, admin: &Address) {
+    env.events()
+        .publish((SUBJECT, symbol_short!("paused"), admin.clone()), admin.clone());
+}
+
+/// `(identity, unpaused)` → the admin that unpaused the contract.
+pub fn unpaused(env: &Env, admin: &Address) {
+    env.events()
+        .publish(
+            (SUBJECT, symbol_short!("unpaused"), admin.clone()),
+            admin.clone(),
+        );
+}

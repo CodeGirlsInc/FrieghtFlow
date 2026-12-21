@@ -6,23 +6,15 @@ use soroban_sdk::{Address, Env, Vec};
 use crate::errors::ReputationError;
 use crate::types::{DataKey, Reputation};
 
+/// Reads the stored admin address (delegates to [`common::admin`]).
 pub fn admin(env: &Env) -> Result<Address, ReputationError> {
-    env.storage()
-        .instance()
-        .get(&DataKey::Admin)
-        .ok_or(ReputationError::NotInitialized)
+    common::require_admin(env, ReputationError::NotInitialized)
 }
 
+/// Requires that the contract is not paused (delegates to
+/// [`common::require_not_paused`]).
 pub fn require_not_paused(env: &Env) -> Result<(), ReputationError> {
-    if env
-        .storage()
-        .instance()
-        .get(&DataKey::Paused)
-        .unwrap_or(false)
-    {
-        return Err(ReputationError::Paused);
-    }
-    Ok(())
+    common::require_not_paused(env, ReputationError::Paused)
 }
 
 pub fn authorized_contract(env: &Env) -> Result<Address, ReputationError> {
