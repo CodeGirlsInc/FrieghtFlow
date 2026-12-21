@@ -55,10 +55,10 @@ fn test_settlement_fee_is_recorded_and_defaults_to_zero() {
     ctx.fund();
     let fee = AMOUNT / 4;
 
-    assert_eq!(ctx.client.get_settlement_fee(&SHIPMENT_ID).unwrap(), 0);
+    assert_eq!(ctx.client.get_settlement_fee(&SHIPMENT_ID), 0);
 
     ctx.client.refund_payment_with_fee(&SHIPMENT_ID, &fee);
-    assert_eq!(ctx.client.get_settlement_fee(&SHIPMENT_ID).unwrap(), fee);
+    assert_eq!(ctx.client.get_settlement_fee(&SHIPMENT_ID), fee);
 }
 
 /// A full refund via `refund_payment` must not leave a fee behind, otherwise
@@ -70,7 +70,7 @@ fn test_full_refund_records_no_settlement_fee() {
 
     ctx.client.refund_payment(&SHIPMENT_ID);
 
-    assert_eq!(ctx.client.get_settlement_fee(&SHIPMENT_ID).unwrap(), 0);
+    assert_eq!(ctx.client.get_settlement_fee(&SHIPMENT_ID), 0);
 }
 
 /// A fee may not consume the entire balance: that would leave the shipper

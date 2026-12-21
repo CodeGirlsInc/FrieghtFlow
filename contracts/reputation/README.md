@@ -20,7 +20,9 @@ score = avg_rating            ← 0-500  rating component (stored ×100)
 | Entrypoint | Who may call | What it does |
 |---|---|---|
 | `initialize(admin, authorized_contract)` | Anyone, once | Sets admin, authorised contract and pause flag. |
-| `rotate_admin(current_admin, new_admin)` | Current admin | Transfers the admin role. |
+| `propose_admin(current_admin, new_admin)` | Current admin | Starts a two-step admin handover. |
+| `accept_admin(new_admin)` | Proposed admin | Completes the handover; requires the new admin's signature. |
+| `cancel_admin(current_admin)` | Current admin | Withdraws a pending proposal. |
 | `set_authorized_contract(addr)` | Admin | Sets the contract allowed to push completion stats. |
 | `get_authorized_contract()` | Read-only | Returns the authorised contract address. |
 | `pause(admin)` / `unpause(admin)` | Admin | Blocks / unblocks state mutation. |

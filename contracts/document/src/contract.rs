@@ -86,9 +86,10 @@ impl DocumentContract {
         if admin != current_admin {
             return Err(DocumentError::Unauthorized);
         }
-        if env.storage().instance().remove(&DataKey::PendingAdmin).is_none() {
+        if !env.storage().instance().has(&DataKey::PendingAdmin) {
             return Err(DocumentError::NotFound);
         }
+        env.storage().instance().remove(&DataKey::PendingAdmin);
         Ok(())
     }
 

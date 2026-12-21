@@ -1,6 +1,6 @@
 //! Storage accessors shared by the contract's entrypoint modules.
 
-use common::{require_admin, require_not_paused, set_paused, TTL_LEDGERS};
+use common::TTL_LEDGERS;
 use soroban_sdk::{Address, Env, Vec};
 
 use crate::errors::DocumentError;

@@ -84,5 +84,5 @@ fn test_invalid_amount_fails() {
 #[test]
 fn test_get_admin_returns_configured_admin() {
     let ctx = setup(AMOUNT);
-    assert_eq!(ctx.client.get_admin().unwrap(), ctx.admin);
+    assert_eq!(ctx.client.get_admin(), ctx.admin);
 }

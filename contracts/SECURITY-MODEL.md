@@ -24,7 +24,7 @@ Threat model and pre-deployment checklist for the five Soroban contracts in
 
 | Actor | Powers | Constraints |
 |---|---|---|
-| **Platform admin** | Pause/unpause, rotate itself, resolve disputes, verify/flag documents, void ratings, repoint linked contracts, receive platform fees | Single address per contract; every admin action requires its signature and (except `rotate_admin`) is blocked while paused. |
+| **Platform admin** | Pause/unpause, rotate itself, resolve disputes, verify/flag documents, void ratings, repoint linked contracts, receive platform fees | Single address per contract; every admin action requires its signature and (except the admin handover) is blocked while paused. |
 | **Shipper** | Create/edit/accept-cancel their own shipments, fund escrow, confirm delivery, raise disputes, register documents to their shipments, rate the carrier | Cannot act for the carrier; `SelfDealing`/`InvalidParties` block the same address playing both roles. |
 | **Carrier** | Accept, mark in-transit/delivered, raise disputes, upload documents to assigned shipments, rate the shipper | Only on shipments assigned to them; cannot pull funds. |
 | **Any address** | Register its own identity, register its own reputation profile, read everything | Self-service writes only touch the caller's own record. |
@@ -71,7 +71,7 @@ Threat model and pre-deployment checklist for the five Soroban contracts in
   dependent contract. Stored state does not migrate automatically.
 - **Admin is a single point of failure.** A compromised admin can resolve
   disputes in its own favour, verify forged documents and void legitimate
-  ratings. Mitigation is operational: `rotate_admin` to a fresh key and
+  ratings. Mitigation is operational: `propose_admin`/`accept_admin` to a fresh key and
   `pause` during an incident.
 - **Reputation type switching.** `update_user_type` lets a user relabel
   themselves; per-type counters are preserved, so the score composition

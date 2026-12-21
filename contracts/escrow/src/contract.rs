@@ -92,9 +92,10 @@ impl EscrowContract {
         if admin != current_admin {
             return Err(EscrowError::Unauthorized);
         }
-        if env.storage().instance().remove(&DataKey::PendingAdmin).is_none() {
+        if !env.storage().instance().has(&DataKey::PendingAdmin) {
             return Err(EscrowError::NotFound);
         }
+        env.storage().instance().remove(&DataKey::PendingAdmin);
         Ok(())
     }
 

@@ -14,7 +14,9 @@ and the uploader is a party to it.
 | Entrypoint | Who may call | What it does |
 |---|---|---|
 | `initialize(admin, shipment_contract)` | Anyone, once | Sets admin, shipment contract and pause flag. |
-| `rotate_admin(current_admin, new_admin)` | Current admin | Transfers the admin role. |
+| `propose_admin(current_admin, new_admin)` | Current admin | Starts a two-step admin handover. |
+| `accept_admin(new_admin)` | Proposed admin | Completes the handover; requires the new admin's signature. |
+| `cancel_admin(current_admin)` | Current admin | Withdraws a pending proposal. |
 | `pause(admin)` / `unpause(admin)` | Admin | Blocks / unblocks state mutation. |
 | `set_shipment_contract(shipment_contract)` | Admin | Repoints the shipment contract used for validation. |
 | `register_document(uploader, shipment_id, doc_type, content_hash, hash_algorithm, ipfs_cid)` | Shipper or carrier of the shipment | Validates the shipment, party and CID length, stores the record and appends it to the shipment's document list. |

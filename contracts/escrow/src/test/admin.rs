@@ -63,7 +63,7 @@ fn test_accept_admin_requires_proposed_admin() {
 
     // The pending proposal is still in place; the real new admin can accept.
     ctx.client.accept_admin(&new_admin);
-    assert_eq!(ctx.client.get_admin().unwrap(), new_admin);
+    assert_eq!(ctx.client.get_admin(), new_admin);
 }
 
 /// The current admin can cancel a pending proposal.
@@ -78,7 +78,7 @@ fn test_cancel_admin_removes_pending_proposal() {
     // Re-proposing after a cancel works again.
     ctx.client.propose_admin(&ctx.admin, &new_admin);
     ctx.client.accept_admin(&new_admin);
-    assert_eq!(ctx.client.get_admin().unwrap(), new_admin);
+    assert_eq!(ctx.client.get_admin(), new_admin);
 }
 
 // --- Issue #1448: set_token_contract ---
@@ -198,7 +198,7 @@ fn test_instance_ttl_is_extended_by_state_changes() {
         .env
         .as_contract(&ctx.client.address, || ctx.env.storage().instance().get_ttl());
     assert!(ttl > common::INSTANCE_BUMP_THRESHOLD);
-    assert_eq!(ctx.client.get_admin().unwrap(), ctx.admin);
+    assert_eq!(ctx.client.get_admin(), ctx.admin);
 }
 
 #[test]
@@ -211,4 +211,35 @@ fn test_upgrade_requires_admin_and_migrate_records_version() {
     ctx.env.set_auths(&[]);
     let hash = soroban_sdk::BytesN::from_array(&ctx.env, &[0u8; 32]);
     assert!(ctx.client.try_upgrade(&hash).is_err());
+}
+
+/// A contract upgraded in place still has its admin and pause flag under the
+/// old `DataKey::Admin`/`DataKey::Paused` keys. It must stay initialized, or
+/// anyone could call `initialize` and take over the escrowed funds.
+#[test]
+fn test_admin_and_pause_survive_upgrade_from_legacy_keys() {
+    let ctx = setup(AMOUNT);
+    let key = |name: &str| soroban_sdk::vec![&ctx.env, soroban_sdk::Symbol::new(&ctx.env, name)];
+    ctx.env.as_contract(&ctx.client.address, || {
+        let instance = ctx.env.storage().instance();
+        instance.remove(&common::ADMIN_KEY);
+        instance.remove(&common::PAUSED_KEY);
+        instance.set(&key("Admin"), &ctx.admin);
+        instance.set(&key("Paused"), &true);
+    });
+
+    let attacker = Address::generate(&ctx.env);
+    let token = Address::generate(&ctx.env);
+    assert_eq!(
+        ctx.client.try_initialize(&attacker, &token),
+        Err(Ok(EscrowError::AlreadyInitialized))
+    );
+    assert_eq!(ctx.client.get_admin(), ctx.admin);
+    assert_eq!(
+        ctx.client.try_set_treasury(&attacker),
+        Err(Ok(EscrowError::Paused))
+    );
+
+    ctx.client.unpause(&ctx.admin);
+    ctx.client.set_treasury(&attacker);
 }

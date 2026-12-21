@@ -70,7 +70,7 @@ impl ReputationContract {
             .storage()
             .instance()
             .get::<_, Address>(&DataKey::PendingAdmin)
-            .ok_or(ReputationError::NotFound)?;
+            .ok_or(ReputationError::NoPendingAdmin)?;
         if pending != new_admin {
             return Err(ReputationError::Unauthorized);
         }
@@ -88,9 +88,10 @@ impl ReputationContract {
         if admin != current_admin {
             return Err(ReputationError::Unauthorized);
         }
-        if env.storage().instance().remove(&DataKey::PendingAdmin).is_none() {
-            return Err(ReputationError::NotFound);
+        if !env.storage().instance().has(&DataKey::PendingAdmin) {
+            return Err(ReputationError::NoPendingAdmin);
         }
+        env.storage().instance().remove(&DataKey::PendingAdmin);
         Ok(())
     }
 

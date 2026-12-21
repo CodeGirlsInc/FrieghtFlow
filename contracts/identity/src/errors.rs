@@ -27,4 +27,6 @@ pub enum IdentityError {
     WalletRevoked = 8,
     /// `reinstate_identity` was called for a wallet with no revocation marker.
     NotRevoked = 9,
+    /// `accept_admin`/`cancel_admin` was called with no handover pending.
+    NoPendingAdmin = 10,
 }

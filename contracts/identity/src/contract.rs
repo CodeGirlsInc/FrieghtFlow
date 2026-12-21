@@ -1,5 +1,5 @@
-use common::{require_admin, require_not_paused, set_paused, TTL_LEDGERS};
-use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Symbol, Vec};
+use common::TTL_LEDGERS;
+use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Vec};
 
 use crate::errors::IdentityError;
 use crate::events;
@@ -59,7 +59,7 @@ impl IdentityContract {
             .storage()
             .instance()
             .get::<_, Address>(&DataKey::PendingAdmin)
-            .ok_or(IdentityError::NotFound)?;
+            .ok_or(IdentityError::NoPendingAdmin)?;
         if pending != new_admin {
             return Err(IdentityError::Unauthorized);
         }
@@ -77,9 +77,10 @@ impl IdentityContract {
         if admin != current_admin {
             return Err(IdentityError::Unauthorized);
         }
-        if env.storage().instance().remove(&DataKey::PendingAdmin).is_none() {
-            return Err(IdentityError::NotFound);
+        if !env.storage().instance().has(&DataKey::PendingAdmin) {
+            return Err(IdentityError::NoPendingAdmin);
         }
+        env.storage().instance().remove(&DataKey::PendingAdmin);
         Ok(())
     }
 

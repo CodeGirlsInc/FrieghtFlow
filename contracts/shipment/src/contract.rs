@@ -80,9 +80,10 @@ impl ShipmentContract {
         if admin != current_admin {
             return Err(ShipmentError::Unauthorized);
         }
-        if env.storage().instance().remove(&DataKey::PendingAdmin).is_none() {
+        if !env.storage().instance().has(&DataKey::PendingAdmin) {
             return Err(ShipmentError::NotFound);
         }
+        env.storage().instance().remove(&DataKey::PendingAdmin);
         Ok(())
     }
 
