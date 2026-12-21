@@ -1,10 +1,15 @@
 //! Transitions only the carrier may drive.
 
-use soroban_sdk::{Address, Env};
+use soroban_sdk::{contractclient, Address, Env};
 
 use crate::errors::ShipmentError;
 use crate::types::{DataKey, Shipment, ShipmentStatus};
 use crate::{events, storage};
+
+#[contractclient(name = "IdentityClient")]
+pub trait IdentityContractInterface {
+    fn verify_identity(env: Env, wallet: Address) -> bool;
+}
 
 /// Carrier accepts an open shipment.
 pub fn accept(env: &Env, carrier: Address, shipment_id: u64) -> Result<(), ShipmentError> {
@@ -25,6 +30,19 @@ pub fn accept(env: &Env, carrier: Address, shipment_id: u64) -> Result<(), Shipm
         return Err(ShipmentError::SelfDealing);
     }
 
+    // When an identity contract is configured, require the carrier to have a
+    // verified identity before accepting (issue #2029).
+    if let Some(identity_contract) = env
+        .storage()
+        .instance()
+        .get::<_, Address>(&DataKey::IdentityContract)
+    {
+        let client = IdentityClient::new(env, &identity_contract);
+        if !client.verify_identity(&carrier) {
+            return Err(ShipmentError::CarrierIdentityNotRegistered);
+        }
+    }
+
     let now = env.ledger().timestamp();
     shipment.carrier = Some(carrier.clone());
     shipment.status = ShipmentStatus::Accepted;
@@ -35,9 +53,9 @@ pub fn accept(env: &Env, carrier: Address, shipment_id: u64) -> Result<(), Shipm
     milestones.accepted_at = now;
     storage::store_milestones(env, shipment_id, &milestones);
 
-    storage::append_to_list(env, DataKey::CarrierList(carrier), shipment_id);
+    storage::append_carrier(env, &carrier, shipment_id);
     // Accepted work is no longer available to other carriers.
-    storage::remove_from_list(env, DataKey::OpenList, shipment_id);
+    storage::remove_open(env, shipment_id);
 
     events::accepted(env, &shipment);
     Ok(())
@@ -67,6 +85,8 @@ pub fn withdraw_acceptance(
     shipment.status = ShipmentStatus::Created;
     shipment.updated_at = env.ledger().timestamp();
     storage::save(env, &shipment);
+    // Make the posting discoverable again after carrier withdrawal.
+    storage::append_open(env, shipment_id);
 
     // Same post-transition snapshot payload as every other shipment event.
     events::released(env, &shipment);

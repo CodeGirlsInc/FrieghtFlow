@@ -65,7 +65,9 @@ pub enum DataKey {
     ShipmentContract,
     Counter,
     Document(u64),
-    ShipmentDocs(u64), // shipment_id → Vec<u64> of doc IDs
+    /// Legacy full-list key kept only for migration awareness; new writes use
+    /// the paged count+item layout below (issue #2027, fresh deploy).
+    ShipmentDocs(u64),
     /// `Address` → the proposed new admin awaiting acceptance (two-step
     /// handover, [`crate::contract::propose_admin`]/`accept_admin`).
     PendingAdmin,
@@ -74,4 +76,8 @@ pub enum DataKey {
     /// Kept under its own key rather than as a `DocumentRecord` field so the
     /// record's on-chain encoding (and every event payload) is unchanged.
     SupersededBy(u64),
+    /// Paged index: number of document IDs for a shipment.
+    ShipmentDocCount(u64),
+    /// Paged index: document ID at position for a shipment.
+    ShipmentDocItem(u64, u32),
 }

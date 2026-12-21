@@ -36,6 +36,39 @@ pub const TTL_LEDGERS: u32 = 6_307_200;
 pub const INSTANCE_BUMP_THRESHOLD: u32 = TTL_LEDGERS / 2;
 pub const INSTANCE_EXTEND_TO: u32 = TTL_LEDGERS;
 
+/// Persistent entries are bumped only once they fall below [`TTL_THRESHOLD`],
+/// and are extended back to [`TTL_EXTEND_TO`]. Keeping the threshold below
+/// the extend target avoids re-bumping an entry on every access, which is
+/// what happened when both values were `TTL_LEDGERS` (issue #2028).
+///
+/// ~30 days at a 5s ledger close time.
+pub const TTL_THRESHOLD: u32 = 518_400;
+pub const TTL_EXTEND_TO: u32 = TTL_LEDGERS;
+
+/// Maximum number of entries returned by [`paginate`] in a single page.
+pub const MAX_PAGE_SIZE: u32 = 1_000;
+
+/// Slice `list[offset..offset+limit]`, clamped to the list's bounds, with
+/// `limit` capped at [`MAX_PAGE_SIZE`] and `offset + limit` computed with
+/// saturating arithmetic so a huge `limit` cannot panic (issue #2026).
+pub fn paginate(env: &Env, list: Vec<u64>, offset: u32, limit: u32) -> Vec<u64> {
+    let limit = limit.min(MAX_PAGE_SIZE);
+    let mut paged = Vec::new(env);
+    let len = list.len();
+
+    if offset >= len {
+        return paged;
+    }
+
+    let end = offset.saturating_add(limit).min(len);
+    for i in offset..end {
+        if let Some(item) = list.get(i) {
+            paged.push_back(item);
+        }
+    }
+    paged
+}
+
 /// Version of the code in this Wasm. Bump it in a release that needs `migrate`.
 pub const CONTRACT_VERSION: u32 = 1;
 

@@ -9,6 +9,7 @@ use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Vec};
 use crate::errors::ReputationError;
 use crate::outcome::Outcome;
 use crate::types::{DataKey, RatingRecord, Reputation, UserType};
+use common::paginate;
 use crate::{authorized, rating, stats, storage, users};
 
 #[contract]
@@ -231,7 +232,7 @@ impl ReputationContract {
             .persistent()
             .get(&DataKey::RatingsFor(user))
             .unwrap_or_else(|| Vec::new(&env));
-        storage::paginate(&env, list, offset, limit)
+        paginate(&env, list, offset, limit)
     }
 
     pub fn get_total_ratings(env: Env) -> u64 {

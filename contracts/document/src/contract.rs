@@ -219,12 +219,29 @@ impl DocumentContract {
         offset: u32,
         limit: u32,
     ) -> Vec<u64> {
-        let list: Vec<u64> = env
+        let limit = limit.min(common::MAX_PAGE_SIZE);
+        let mut out = Vec::new(&env);
+        let count: u32 = env
             .storage()
             .persistent()
-            .get(&DataKey::ShipmentDocs(shipment_id))
-            .unwrap_or_else(|| Vec::new(&env));
-        storage::paginate(&env, list, offset, limit)
+            .get(&DataKey::ShipmentDocCount(shipment_id))
+            .unwrap_or(0u32);
+        if offset >= count {
+            return out;
+        }
+        let end = offset.saturating_add(limit).min(count);
+        let mut i = offset;
+        while i < end {
+            if let Some(id) = env
+                .storage()
+                .persistent()
+                .get::<_, u64>(&DataKey::ShipmentDocItem(shipment_id, i))
+            {
+                out.push_back(id);
+            }
+            i += 1;
+        }
+        out
     }
 
     pub fn get_total_documents(env: Env) -> u64 {

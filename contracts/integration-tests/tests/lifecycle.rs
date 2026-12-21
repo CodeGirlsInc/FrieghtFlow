@@ -2,7 +2,7 @@ use document::{DocumentContract, DocumentContractClient, DocumentType, HashAlgor
 use escrow::{EscrowContract, EscrowContractClient, EscrowError, EscrowStatus};
 use identity::{IdentityContract, IdentityContractClient};
 use reputation::{ReputationContract, ReputationContractClient, UserType};
-use shipment::{ShipmentContract, ShipmentContractClient, ShipmentStatus};
+use shipment::{ShipmentContract, ShipmentContractClient, ShipmentError, ShipmentStatus};
 use soroban_sdk::{
     testutils::{Address as _, BytesN as _},
     token::{Client as TokenClient, StellarAssetClient},
@@ -212,4 +212,45 @@ fn cancellation_path_retains_the_configured_fee_and_refunds_the_remainder() {
         c.escrow.get_escrow(&shipment_id).status,
         EscrowStatus::Refunded
     );
+}
+
+#[test]
+fn accept_requires_a_verified_identity_only_when_linked() {
+    let c = Contracts::new();
+    let unlinked = c.create_shipment();
+    c.shipment.accept_shipment(&c.carrier, &unlinked);
+
+    c.shipment
+        .set_identity_contract(&c.admin, &Some(c.identity.address.clone()));
+    let linked = c.create_shipment();
+    assert_eq!(
+        c.shipment.try_accept_shipment(&c.carrier, &linked),
+        Err(Ok(ShipmentError::CarrierIdentityNotRegistered))
+    );
+
+    c.identity
+        .register_identity(&BytesN::random(&c.env), &c.carrier);
+    c.shipment.accept_shipment(&c.carrier, &linked);
+}
+
+#[test]
+fn withdrawn_shipment_is_listed_as_open_again() {
+    let c = Contracts::new();
+    let first = c.create_shipment();
+    let second = c.create_shipment();
+    c.shipment.accept_shipment(&c.carrier, &first);
+    assert_eq!(
+        c.shipment.get_open_shipments(&0, &u32::MAX),
+        soroban_sdk::vec![&c.env, second]
+    );
+
+    c.shipment.withdraw_acceptance(&c.carrier, &first);
+    assert_eq!(
+        c.shipment.get_open_shipments(&0, &u32::MAX),
+        soroban_sdk::vec![&c.env, second, first]
+    );
+    assert!(c
+        .shipment
+        .get_shipments_by_carrier(&c.carrier, &0, &10)
+        .is_empty());
 }
