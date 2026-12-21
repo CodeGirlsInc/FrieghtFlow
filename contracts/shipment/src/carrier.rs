@@ -1,10 +1,21 @@
 //! Transitions only the carrier may drive.
 
-use soroban_sdk::{Address, Env};
+use common::escrow::{EscrowRecord, EscrowStatus};
+use soroban_sdk::{contractclient, Address, Env};
 
 use crate::errors::ShipmentError;
 use crate::types::{DataKey, Shipment, ShipmentStatus};
 use crate::{events, storage};
+
+#[contractclient(name = "IdentityClient")]
+pub trait IdentityContractInterface {
+    fn verify_identity(env: Env, wallet: Address) -> bool;
+}
+
+#[contractclient(name = "EscrowClient")]
+pub trait EscrowContractInterface {
+    fn get_escrow(env: Env, shipment_id: u64) -> EscrowRecord;
+}
 
 /// Carrier accepts an open shipment.
 pub fn accept(env: &Env, carrier: Address, shipment_id: u64) -> Result<(), ShipmentError> {
@@ -25,6 +36,19 @@ pub fn accept(env: &Env, carrier: Address, shipment_id: u64) -> Result<(), Shipm
         return Err(ShipmentError::SelfDealing);
     }
 
+    // When an identity contract is configured, require the carrier to have a
+    // verified identity before accepting (issue #2029).
+    if let Some(identity_contract) = env
+        .storage()
+        .instance()
+        .get::<_, Address>(&DataKey::IdentityContract)
+    {
+        let client = IdentityClient::new(env, &identity_contract);
+        if !client.verify_identity(&carrier) {
+            return Err(ShipmentError::CarrierIdentityNotRegistered);
+        }
+    }
+
     let now = env.ledger().timestamp();
     shipment.carrier = Some(carrier.clone());
     shipment.status = ShipmentStatus::Accepted;
@@ -35,9 +59,9 @@ pub fn accept(env: &Env, carrier: Address, shipment_id: u64) -> Result<(), Shipm
     milestones.accepted_at = now;
     storage::store_milestones(env, shipment_id, &milestones);
 
-    storage::append_to_list(env, DataKey::CarrierList(carrier), shipment_id);
+    storage::append_carrier(env, &carrier, shipment_id);
     // Accepted work is no longer available to other carriers.
-    storage::remove_from_list(env, DataKey::OpenList, shipment_id);
+    storage::remove_open(env, shipment_id);
 
     events::accepted(env, &shipment);
     Ok(())
@@ -67,6 +91,8 @@ pub fn withdraw_acceptance(
     shipment.status = ShipmentStatus::Created;
     shipment.updated_at = env.ledger().timestamp();
     storage::save(env, &shipment);
+    // Make the posting discoverable again after carrier withdrawal.
+    storage::append_open(env, shipment_id);
 
     // Same post-transition snapshot payload as every other shipment event.
     events::released(env, &shipment);
@@ -75,34 +101,27 @@ pub fn withdraw_acceptance(
 
 /// Carrier marks the shipment as picked up and in transit.
 pub fn mark_in_transit(env: &Env, carrier: Address, shipment_id: u64) -> Result<(), ShipmentError> {
-    carrier.require_auth();
-    storage::require_not_paused(env)?;
-
     // When an escrow contract is configured, require escrow to be funded
-    // before pickup (issue #2031).
-    if let Some(escrow_contract) = env.storage().instance().get::<_, Address>(&DataKey::EscrowContract) {
-        let escrow = EscrowClient::new(env, &escrow_contract).get_escrow(&shipment_id);
-        if escrow.status != EscrowStatus::Funded {
-            return Err(ShipmentError::EscrowNotFunded);
+    // before pickup (issue #2031). An unknown escrow counts as unfunded.
+    if let Some(escrow_contract) = env
+        .storage()
+        .instance()
+        .get::<_, Address>(&DataKey::EscrowContract)
+    {
+        match EscrowClient::new(env, &escrow_contract).try_get_escrow(&shipment_id) {
+            Ok(Ok(escrow)) if escrow.status == EscrowStatus::Funded => {}
+            _ => return Err(ShipmentError::EscrowNotFunded),
         }
     }
 
-    let mut shipment = storage::load(env, shipment_id)?;
-    if shipment.status != ShipmentStatus::Accepted {
-        return Err(ShipmentError::InvalidStatus);
-    }
-    require_carrier(&shipment, &carrier)?;
-
-    shipment.status = ShipmentStatus::InTransit;
-    shipment.updated_at = env.ledger().timestamp();
-    storage::save(env, &shipment);
-
-    let mut milestones = storage::milestones(env, shipment_id);
-    milestones.in_transit_at = env.ledger().timestamp();
-    storage::store_milestones(env, shipment_id, &milestones);
-
-    events::in_transit(env, &shipment);
-    Ok(())
+    advance(
+        env,
+        carrier,
+        shipment_id,
+        ShipmentStatus::Accepted,
+        ShipmentStatus::InTransit,
+        events::in_transit,
+    )
 }
 
 /// Carrier marks the cargo as delivered at destination.

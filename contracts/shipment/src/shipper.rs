@@ -1,26 +1,11 @@
 //! Transitions only the shipper may drive.
 
-use common::TTL_LEDGERS;
-use soroban_sdk::{contractclient, contracttype, Address, Env, String};
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
+use soroban_sdk::{Address, Env, String};
 
 use crate::errors::ShipmentError;
 use crate::types::{DataKey, Shipment, ShipmentStatus};
-use crate::{events, storage};
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum ReputationOutcome {
-    OnTime,
-    Late,
-    Success,
-    Cancelled,
-}
-
-#[contractclient(name = "ReputationClient")]
-pub trait ReputationInterface {
-    fn update_stats(env: Env, caller: Address, user: Address, shipment_id: u64, outcome: ReputationOutcome);
-}
-
+use crate::{events, reputation, storage};
 
 /// Upper bound on `weight_kg`, in kilograms.
 pub const MAX_WEIGHT_KG: u32 = 1_000_000;
@@ -102,12 +87,12 @@ pub fn create(
         .set(&DataKey::Shipment(id), &shipment);
     env.storage()
         .persistent()
-        .extend_ttl(&DataKey::Shipment(id), TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&DataKey::Shipment(id), TTL_THRESHOLD, TTL_EXTEND_TO);
 
-    storage::append_to_list(env, DataKey::ShipperList(shipper), id);
+    storage::append_shipper(env, &shipper, id);
     // Make the new posting discoverable to carriers; it leaves this list on
     // accept or cancel.
-    storage::append_to_list(env, DataKey::OpenList, id);
+    storage::append_open(env, id);
 
     events::created(env, &shipment);
     Ok(id)
@@ -180,15 +165,13 @@ pub fn confirm_delivery(
     milestones.completed_at = now;
     storage::store_milestones(env, shipment_id, &milestones);
 
-    // Optional reputation reporting behind config flag (issue #2030).
-    if let Some(rep_contract) = env.storage().instance().get::<_, Address>(&DataKey::ReputationContract) {
-        let rep = ReputationClient::new(env, &rep_contract);
-        let caller = env.current_contract_address();
-        if let Some(carrier) = shipment.carrier.clone() {
-            let _ = rep.try_update_stats(&caller, &carrier, &shipment_id, &ReputationOutcome::OnTime);
-        }
-        let _ = rep.try_update_stats(&caller, &shipment.shipper, &shipment_id, &ReputationOutcome::Success);
-    }
+    reputation::report(
+        env,
+        shipment_id,
+        &shipment.shipper,
+        shipment.carrier.as_ref(),
+        true,
+    );
 
     events::completed(env, &shipment);
     Ok(())
@@ -225,7 +208,7 @@ pub fn cancel(env: &Env, shipper: Address, shipment_id: u64) -> Result<(), Shipm
 
     // A cancelled shipment is no longer open work, whether it was cancelled
     // from `Created` or (already-removed) `Accepted`.
-    storage::remove_from_list(env, DataKey::OpenList, shipment_id);
+    storage::remove_open(env, shipment_id);
 
     events::cancelled(env, &shipment);
     Ok(())
@@ -239,7 +222,6 @@ fn require_shipper(shipment: &Shipment, caller: &Address) -> Result<(), Shipment
     }
     Ok(())
 }
-
 
 /// Expire a Created/Accepted shipment after its `expires_at` timestamp (issue #2032).
 pub fn expire(env: &Env, shipment_id: u64) -> Result<(), ShipmentError> {

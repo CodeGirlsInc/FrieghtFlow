@@ -1,6 +1,6 @@
 //! Shipment completion statistics and the composite reputation score.
 
-use common::TTL_LEDGERS;
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
 use soroban_sdk::{Address, Env};
 
 use crate::errors::ReputationError;
@@ -41,10 +41,15 @@ pub fn update(
         return Err(ReputationError::AlreadyCounted);
     }
 
-    // Reject outcomes that don'\''t apply to this user'\''s type.
+    // Reject outcomes that don't apply to this user's type.
     if !outcome.applies_to(&rep.user_type) {
         return Err(ReputationError::UserTypeMismatch);
     }
+
+    env.storage().persistent().set(&counted_key, &true);
+    env.storage()
+        .persistent()
+        .extend_ttl(&counted_key, TTL_THRESHOLD, TTL_EXTEND_TO);
 
     rep.total_completed += 1;
 

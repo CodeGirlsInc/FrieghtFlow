@@ -46,13 +46,14 @@ pub struct RatingRecord {
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
-    Admin,
     AuthorizedContract, // Shipment contract allowed to call update_stats
     RatingCounter,
     Reputation(Address),
     Rating(u64),
     ShipmentRaters(u64), // Vec<Address> — who has already rated this shipment
-    Paused,
+    /// `Address` → the proposed new admin awaiting acceptance (two-step
+    /// handover, [`crate::contract::propose_admin`]/`accept_admin`).
+    PendingAdmin,
     /// rated address → Vec<u64> of rating ids received by that user.
     ///
     /// Kept as a separate index so a user's reviews are listable without

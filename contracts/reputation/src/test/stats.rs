@@ -189,7 +189,6 @@ fn test_calculate_score_rate_component_loses_nothing_when_evenly_divisible() {
     assert_eq!(ctx.client.calculate_score(&carrier), 150);
 }
 
-
 #[test]
 fn test_update_stats_duplicate_shipment_rejected() {
     let ctx = setup();

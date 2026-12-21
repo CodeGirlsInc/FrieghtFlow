@@ -4,7 +4,7 @@ use soroban_sdk::{Address, BytesN, Env};
 
 use crate::errors::ShipmentError;
 use crate::types::ShipmentStatus;
-use crate::{events, storage};
+use crate::{events, reputation, storage};
 
 /// Either party can raise a dispute when the shipment is InTransit or Delivered.
 ///
@@ -82,19 +82,13 @@ pub fn resolve(
     shipment.updated_at = env.ledger().timestamp();
     storage::save(env, &shipment);
 
-    // Optional reputation reporting behind config flag (issue #2030).
-    if let Some(rep_contract) = env.storage().instance().get::<_, Address>(&crate::types::DataKey::ReputationContract) {
-        let rep = ReputationClient::new(env, &rep_contract);
-        let caller = env.current_contract_address();
-        if resolve_as_completed {
-            if let Some(carrier) = carrier_for_report {
-                let _ = rep.try_update_stats(&caller, &carrier, &shipment_id, &ReputationOutcome::OnTime);
-            }
-            let _ = rep.try_update_stats(&caller, &shipment.shipper, &shipment_id, &ReputationOutcome::Success);
-        } else {
-            let _ = rep.try_update_stats(&caller, &shipment.shipper, &shipment_id, &ReputationOutcome::Cancelled);
-        }
-    }
+    reputation::report(
+        env,
+        shipment_id,
+        &shipment.shipper,
+        carrier_for_report.as_ref(),
+        resolve_as_completed,
+    );
 
     // A single `resolved` event; its payload's `status` says which way it went.
     events::resolved(env, &shipment);

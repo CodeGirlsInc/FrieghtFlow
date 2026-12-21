@@ -70,7 +70,7 @@ fn test_update_user_type_preserves_counters() {
     // that history.
     let user = Address::generate(&ctx.env);
     ctx.client.register_user(&user, &UserType::Shipper);
-    ctx.client.update_stats(&ctx.auth_contract, &user, &Outcome::Success);
+    ctx.client.update_stats(&ctx.auth_contract, &user, &1u64, &Outcome::Success);
 
     ctx.client.update_user_type(&user, &UserType::Carrier);
 
