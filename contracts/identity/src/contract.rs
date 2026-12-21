@@ -1,4 +1,4 @@
-use common::TTL_LEDGERS;
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
 use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Vec};
 
 use crate::errors::IdentityError;
@@ -6,9 +6,9 @@ use crate::events;
 use crate::types::DataKey;
 
 /// Maximum number of wallets that may be registered against one `user_id_hash`
-/// at any given time. This bounds `unindex_wallet`'\''s O(n) read-modify-write
-/// cost and `get_wallets_by_identity`'\''s read cost. Legitimate use cases
-/// (a KYC'\''d user adding a second device, a corporate entity with a handful
+/// at any given time. This bounds `unindex_wallet`'s O(n) read-modify-write
+/// cost and `get_wallets_by_identity`'s read cost. Legitimate use cases
+/// (a KYC'd user adding a second device, a corporate entity with a handful
 /// of authorised wallets) are well below this ceiling.
 pub const MAX_WALLETS_PER_HASH: u32 = 64;
 
@@ -20,73 +20,102 @@ impl IdentityContract {
     /// One-time initialization — sets the admin.
     pub fn initialize(env: Env, admin: Address) -> Result<(), IdentityError> {
         admin.require_auth();
-        if env.storage().instance().has(&DataKey::Admin) {
+        if common::admin(&env).is_some() {
             return Err(IdentityError::AlreadyInitialized);
         }
-        env.storage().instance().set(&DataKey::Admin, &admin);
-        env.storage().instance().set(&DataKey::Paused, &false);
+        env.storage().instance().set(&common::ADMIN_KEY, &admin);
+        common::set_paused(&env, false);
         common::extend_instance_ttl(&env);
+        events::initialized(&env, &admin);
         Ok(())
     }
 
-    /// Transfer admin rights to a new address. Callable only by the current admin.
-    pub fn rotate_admin(
+    /// Propose a new admin. Callable only by the current admin, starting a
+    /// two-step handover completed by [`accept_admin`].
+    pub fn propose_admin(
         env: Env,
         current_admin: Address,
         new_admin: Address,
     ) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
-        current_admin.require_auth();
-        let admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?;
-        if current_admin != admin {
+        let admin = common::require_admin(&env, IdentityError::NotInitialized)?;
+        admin.require_auth();
+        if admin != current_admin {
             return Err(IdentityError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        if new_admin == current_admin {
+            return Err(IdentityError::Unauthorized);
+        }
+        env.storage().instance().set(&DataKey::PendingAdmin, &new_admin);
+        events::admin_proposed(&env, &new_admin);
+        Ok(())
+    }
+
+    /// Accept a pending admin transfer. Callable only by the proposed new admin.
+    pub fn accept_admin(env: Env, new_admin: Address) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
+        new_admin.require_auth();
+        let pending = env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::PendingAdmin)
+            .ok_or(IdentityError::NoPendingAdmin)?;
+        if pending != new_admin {
+            return Err(IdentityError::Unauthorized);
+        }
+        env.storage().instance().set(&common::ADMIN_KEY, &new_admin);
+        env.storage().instance().remove(&DataKey::PendingAdmin);
+        events::admin_changed(&env, &new_admin);
+        Ok(())
+    }
+
+    /// Cancel a pending admin transfer. Callable only by the current admin.
+    pub fn cancel_admin(env: Env, current_admin: Address) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
+        let admin = common::require_admin(&env, IdentityError::NotInitialized)?;
+        admin.require_auth();
+        if admin != current_admin {
+            return Err(IdentityError::Unauthorized);
+        }
+        if !env.storage().instance().has(&DataKey::PendingAdmin) {
+            return Err(IdentityError::NoPendingAdmin);
+        }
+        env.storage().instance().remove(&DataKey::PendingAdmin);
         Ok(())
     }
 
     /// Admin-only: pause all state-mutating entrypoints.
     pub fn pause(env: Env, admin: Address) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
-        admin.require_auth();
-        let stored_admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?;
-        if admin != stored_admin {
+        let current = common::require_admin(&env, IdentityError::NotInitialized)?;
+        current.require_auth();
+        if current != admin {
             return Err(IdentityError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Paused, &true);
+        common::set_paused(&env, true);
+        events::paused(&env, &current);
         Ok(())
     }
 
     /// Admin-only: resume state-mutating entrypoints.
     pub fn unpause(env: Env, admin: Address) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
-        admin.require_auth();
-        let stored_admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?;
-        if admin != stored_admin {
+        let current = common::require_admin(&env, IdentityError::NotInitialized)?;
+        current.require_auth();
+        if current != admin {
             return Err(IdentityError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Paused, &false);
+        common::set_paused(&env, false);
+        events::unpaused(&env, &current);
         Ok(())
     }
 
     /// Register a wallet → user_id_hash mapping.
     ///
     /// At most `MAX_WALLETS_PER_HASH` (64) wallets may be registered against
-    /// one `user_id_hash` at a time. This bounds `unindex_wallet`'\''s O(n)
+    /// one `user_id_hash` at a time. This bounds `unindex_wallet`'s O(n)
     /// rebuild cost (issue #1455) and the read cost of `get_wallets_by_identity`.
-    /// Legitimate use cases (e.g. a KYC'\''d user registering multiple devices)
+    /// Legitimate use cases (e.g. a KYC'd user registering multiple devices)
     /// are well below this ceiling.
     pub fn register_identity(
         env: Env,
@@ -95,7 +124,7 @@ impl IdentityContract {
     ) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
         wallet.require_auth();
-        Self::require_not_paused(&env)?;
+        common::require_not_paused(&env, IdentityError::Paused)?;
 
         // #1857: an admin revocation has to stick. Deregistered wallets are
         // not marked, so only admin-revoked ones are blocked here.
@@ -124,8 +153,8 @@ impl IdentityContract {
 
         env.storage().persistent().extend_ttl(
             &DataKey::Identity(wallet.clone()),
-            TTL_LEDGERS,
-            TTL_LEDGERS,
+            TTL_THRESHOLD,
+            TTL_EXTEND_TO,
         );
 
         Self::index_wallet(&env, &user_id_hash, &wallet);
@@ -147,7 +176,7 @@ impl IdentityContract {
     ) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
         wallet.require_auth();
-        Self::require_not_paused(&env)?;
+        common::require_not_paused(&env, IdentityError::Paused)?;
 
         // A revoked wallet must not sidestep the tombstone by "updating" the
         // identity it no longer has — nor by keeping a stale record, though
@@ -184,8 +213,8 @@ impl IdentityContract {
 
         env.storage().persistent().extend_ttl(
             &DataKey::Identity(wallet.clone()),
-            TTL_LEDGERS,
-            TTL_LEDGERS,
+            TTL_THRESHOLD,
+            TTL_EXTEND_TO,
         );
 
         Self::unindex_wallet(&env, &old_user_id_hash, &wallet);
@@ -195,9 +224,51 @@ impl IdentityContract {
         Ok(())
     }
 
-    /// Returns true if `wallet` has a registered identity.
+    /// Returns true if `wallet` has an attested, non-revoked identity (issue #2037).
     pub fn verify_identity(env: Env, wallet: Address) -> bool {
+        if env.storage().persistent().has(&DataKey::Revoked(wallet.clone())) {
+            return false;
+        }
+        env.storage().persistent().has(&DataKey::Attested(wallet))
+    }
+
+    /// Backward-compatible getter: raw registration exists (attested or not) (issue #2037).
+    pub fn is_registered(env: Env, wallet: Address) -> bool {
+        if env.storage().persistent().has(&DataKey::Revoked(wallet.clone())) {
+            return false;
+        }
         env.storage().persistent().has(&DataKey::Identity(wallet))
+    }
+
+    /// Admin attests a registered wallet identity (issue #2037).
+    pub fn attest_identity(
+        env: Env,
+        admin: Address,
+        wallet: Address,
+        user_id_hash: BytesN<32>,
+    ) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
+        admin.require_auth();
+        if admin != common::require_admin(&env, IdentityError::NotInitialized)? {
+            return Err(IdentityError::Unauthorized);
+        }
+        common::require_not_paused(&env, IdentityError::Paused)?;
+        let stored: BytesN<32> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Identity(wallet.clone()))
+            .ok_or(IdentityError::NotRegistered)?;
+        if stored != user_id_hash {
+            return Err(IdentityError::HashMismatch);
+        }
+        if env.storage().persistent().has(&DataKey::Revoked(wallet.clone())) {
+            return Err(IdentityError::WalletRevoked);
+        }
+        env.storage().persistent().set(&DataKey::Attested(wallet.clone()), &true);
+        env.storage()
+            .persistent()
+            .extend_ttl(&DataKey::Attested(wallet), TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(())
     }
 
     /// Returns the user_id_hash for `wallet`.
@@ -212,7 +283,7 @@ impl IdentityContract {
     /// `user_id_hash`, paged by `offset`/`limit`.
     ///
     /// Returns at most `limit` wallet addresses starting at position `offset`
-    /// in the registration-order list, clamped to the list'\''s bounds. An empty
+    /// in the registration-order list, clamped to the list's bounds. An empty
     /// `Vec` is returned when no wallets are registered or `offset` is past the
     /// end.
     ///
@@ -233,7 +304,7 @@ impl IdentityContract {
             .get(&DataKey::HashToWallets(user_id_hash))
             .unwrap_or_else(|| Vec::new(&env));
 
-        // Slice [offset .. offset+limit], clamped to the list'\''s actual length.
+        // Slice [offset .. offset+limit], clamped to the list's actual length.
         let mut paged = Vec::new(&env);
         let len = all.len();
 
@@ -241,7 +312,7 @@ impl IdentityContract {
             return paged;
         }
 
-        let end = (offset + limit).min(len);
+        let end = offset.saturating_add(limit.min(common::MAX_PAGE_SIZE)).min(len);
         for i in offset..end {
             if let Some(w) = all.get(i) {
                 paged.push_back(w);
@@ -253,14 +324,8 @@ impl IdentityContract {
     /// Admin-only: remove a wallet's identity record.
     pub fn revoke_identity(env: Env, wallet: Address) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
-        let admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?;
-
-        admin.require_auth();
-        Self::require_not_paused(&env)?;
+        common::require_admin(&env, IdentityError::NotInitialized)?.require_auth();
+        common::require_not_paused(&env, IdentityError::Paused)?;
 
         let user_id_hash: BytesN<32> = env
             .storage()
@@ -281,7 +346,7 @@ impl IdentityContract {
         env.storage().persistent().set(&revoked_key, &true);
         env.storage()
             .persistent()
-            .extend_ttl(&revoked_key, TTL_LEDGERS, TTL_LEDGERS);
+            .extend_ttl(&revoked_key, TTL_THRESHOLD, TTL_EXTEND_TO);
 
         events::revoked(&env, &wallet, &user_id_hash);
         Ok(())
@@ -293,16 +358,12 @@ impl IdentityContract {
     /// identity — the wallet still has to sign a fresh `register_identity`.
     pub fn reinstate_identity(env: Env, admin: Address, wallet: Address) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
-        let stored_admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?;
+        let stored_admin = common::require_admin(&env, IdentityError::NotInitialized)?;
         admin.require_auth();
         if admin != stored_admin {
             return Err(IdentityError::Unauthorized);
         }
-        Self::require_not_paused(&env)?;
+        common::require_not_paused(&env, IdentityError::Paused)?;
 
         let revoked_key = DataKey::Revoked(wallet);
         if !env.storage().persistent().has(&revoked_key) {
@@ -332,7 +393,7 @@ impl IdentityContract {
     pub fn deregister_identity(env: Env, wallet: Address) -> Result<(), IdentityError> {
         common::extend_instance_ttl(&env);
         wallet.require_auth();
-        Self::require_not_paused(&env)?;
+        common::require_not_paused(&env, IdentityError::Paused)?;
 
         let user_id_hash: BytesN<32> = env
             .storage()
@@ -365,12 +426,20 @@ impl IdentityContract {
         env.storage().persistent().set(&key, &wallets);
         env.storage()
             .persistent()
-            .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+            .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
     }
 
     /// Remove `wallet` from the reverse index for `user_id_hash`, dropping
     /// the index entry entirely once it is empty.
+    ///
+    /// Also drops the wallet's attestation: it vouches for this exact wallet
+    /// and hash pair, so revoking, deregistering or re-pointing the wallet must
+    /// not leave it verified.
     fn unindex_wallet(env: &Env, user_id_hash: &BytesN<32>, wallet: &Address) {
+        env.storage()
+            .persistent()
+            .remove(&DataKey::Attested(wallet.clone()));
+
         let key = DataKey::HashToWallets(user_id_hash.clone());
         let wallets: Vec<Address> = env
             .storage()
@@ -391,7 +460,7 @@ impl IdentityContract {
             env.storage().persistent().set(&key, &remaining);
             env.storage()
                 .persistent()
-                .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+                .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
         }
     }
 
@@ -416,26 +485,10 @@ impl IdentityContract {
         Ok(())
     }
 
-    fn require_not_paused(env: &Env) -> Result<(), IdentityError> {
-        if env
-            .storage()
-            .instance()
-            .get(&DataKey::Paused)
-            .unwrap_or(false)
-        {
-            return Err(IdentityError::Paused);
-        }
-        Ok(())
-    }
-
     /// Admin-only: replace this contract's Wasm, keeping its address and storage.
     /// Allowed while paused so a fix can ship during an incident.
     pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), IdentityError> {
-        env
-            .storage()
-            .instance()
-            .get::<_, Address>(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?.require_auth();
+        common::require_admin(&env, IdentityError::NotInitialized)?.require_auth();
         common::extend_instance_ttl(&env);
         common::upgrade(&env, soroban_sdk::symbol_short!("identity"), new_wasm_hash);
         Ok(())
@@ -443,11 +496,7 @@ impl IdentityContract {
 
     /// Admin-only: migration hook to call once after `upgrade`.
     pub fn migrate(env: Env) -> Result<bool, IdentityError> {
-        env
-            .storage()
-            .instance()
-            .get::<_, Address>(&DataKey::Admin)
-            .ok_or(IdentityError::NotInitialized)?.require_auth();
+        common::require_admin(&env, IdentityError::NotInitialized)?.require_auth();
         common::extend_instance_ttl(&env);
         Ok(common::migrate(&env))
     }

@@ -25,6 +25,7 @@ mod contract;
 mod dispute;
 pub mod errors;
 pub mod events;
+mod reputation;
 mod shipper;
 mod storage;
 pub mod types;

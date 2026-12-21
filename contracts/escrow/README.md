@@ -13,7 +13,9 @@ initialisation.
 | Entrypoint | Who may call | What it does |
 |---|---|---|
 | `initialize(admin, token_contract)` | Anyone, once | Sets admin, pause flag and token contract. |
-| `rotate_admin(current_admin, new_admin)` | Current admin | Transfers the admin role. |
+| `propose_admin(current_admin, new_admin)` | Current admin | Starts a two-step admin handover. |
+| `accept_admin(new_admin)` | Proposed admin | Completes the handover; requires the new admin's signature. |
+| `cancel_admin(current_admin)` | Current admin | Withdraws a pending proposal. |
 | `pause(admin)` / `unpause(admin)` | Admin | Blocks / unblocks state mutation. |
 | `set_shipment_contract(shipment_contract)` | Admin | Repoints the shipment contract this escrow tracks. |
 | `set_token_contract(new_token)` | Admin | Repoints the held token (only while no escrow is funded). |
@@ -30,12 +32,12 @@ initialisation.
 | `resolve_dispute_split(shipment_id, carrier_amount)` | Admin | Settles a `Disputed` escrow with any split: `carrier_amount` to the carrier, the remainder to the shipper. |
 | `get_escrow(shipment_id)` | Read-only | Returns the `EscrowRecord`. |
 | `get_settlement_fee(shipment_id)` | Read-only | Fee retained the last time this escrow settled as a partial refund. |
-| `get_disputed_at(shipment_id)` | Read-only | Ledger timestamp the dispute was raised at (`0` if never disputed). |
+| `get_disputed_at(shipment_id)` | Read-only | Ledger timestamp the dispute was raised at (`0` if never disputed; `EscrowNotFound` for an unknown id). |
 | `get_dispute_split(shipment_id)` | Read-only | Carrier share of the last partial dispute settlement. |
 | `get_admin()` | Read-only | Admin address. |
 | `get_balance()` | Read-only | **Pooled** token balance of the contract (all live escrows plus dust/direct transfers), not one escrow's funds. |
 | `get_total_locked()` | Read-only | Sum of amounts in all `Funded`/`Disputed` escrows; `get_balance() >= get_total_locked()` is the reconciliation invariant. |
-| `sweep_excess(to)` | Admin | Transfers the unencumbered token balance (balance minus total locked) to `to`. |
+| `sweep_excess(to)` | Admin | Transfers only the balance above `get_total_locked()` to `to` and emits a `swept` event. |
 
 Statuses: `Pending` (declared, currently unused — see `types.rs`),
 `Funded`, `Released`, `Refunded`, `Disputed`.

@@ -14,9 +14,14 @@ contract and for the backend.
 | Entrypoint | Who may call | What it does |
 |---|---|---|
 | `initialize(admin)` | Anyone, once | Sets the admin and clears the paused flag. |
-| `rotate_admin(current_admin, new_admin)` | Current admin | Transfers the admin role. |
+| `propose_admin(current_admin, new_admin)` | Current admin | Starts a two-step admin handover. |
+| `accept_admin(new_admin)` | Proposed admin | Completes the handover; requires the new admin's signature. |
+| `cancel_admin(current_admin)` | Current admin | Withdraws a pending proposal. |
+| `set_identity_contract(admin, identity_contract)` / `get_identity_contract()` | Admin / read-only | Optional link. While set, `accept_shipment` requires `verify_identity(carrier)`. |
+| `set_escrow_contract(admin, escrow_contract)` / `get_escrow_contract()` | Admin / read-only | Optional link. While set, `mark_in_transit` requires a `Funded` escrow. |
+| `set_reputation_contract(admin, reputation_contract)` / `get_reputation_contract()` | Admin / read-only | Optional link. While set, completion and dispute resolution report stats for the parties. |
 | `pause(admin)` / `unpause(admin)` | Admin | Blocks / unblocks state mutation. |
-| `create_shipment(shipper, origin, destination, cargo_description, weight_kg, price)` | Shipper | Creates a `Created` shipment and returns its id. |
+| `create_shipment(shipper, origin, destination, cargo_description, weight_kg, price, expires_at)` | Shipper | Creates a `Created` shipment and returns its id. `expires_at` is an optional ledger timestamp. |
 | `update_shipment(...)` | Shipper | Edits terms while the shipment is still `Created`. |
 | `accept_shipment(carrier, shipment_id)` | Carrier | Moves `Created → Accepted` and records the carrier. |
 | `withdraw_acceptance(carrier, shipment_id)` | Assigned carrier | Releases an `Accepted` job back to `Created` before pickup (#1864). |
@@ -24,6 +29,7 @@ contract and for the backend.
 | `mark_delivered(carrier, shipment_id)` | Carrier | Moves `InTransit → Delivered`. |
 | `confirm_delivery(shipper, shipment_id)` | Shipper | Moves `Delivered → Completed`, the signal for payment release. |
 | `cancel_shipment(shipper, shipment_id)` | Shipper | Cancels from `Created` or `Accepted` only. |
+| `expire_shipment(shipment_id)` | Anyone | Cancels a `Created` or `Accepted` shipment once `expires_at` has passed. |
 | `raise_dispute(caller, shipment_id, reason_hash)` | Shipper or carrier | Moves the shipment into `Disputed` and records who/why. `reason_hash` is `Option<BytesN<32>>` (#1863). |
 | `resolve_dispute(shipment_id, resolve_as_completed)` | Admin | Resolves a dispute as completed or cancelled. |
 | `get_shipment(shipment_id)` | Read-only | Returns the full `Shipment` record. |
