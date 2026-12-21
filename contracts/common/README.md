@@ -8,7 +8,8 @@ into its standalone WASM artifact.
 ## What belongs here
 
 - Workspace-wide contract types whose encoded shape must agree across
-  cross-contract boundaries, such as the shipment types in `src/shipment.rs`.
+  cross-contract boundaries, such as the records in
+  `src/shipment.rs` and `src/escrow.rs`.
 - Shared policy constants and helpers, including the persistent-storage TTL
   policy and contract version/migration support in `src/lib.rs`.
 

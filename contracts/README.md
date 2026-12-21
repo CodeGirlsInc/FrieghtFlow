@@ -19,17 +19,17 @@ contract.
                    |   escrow  |       |  document  |
                    +-----------+       +------------+
 
-  identity: independent wallet-to-identity-hash registry
-  reputation: independent profiles/ratings; accepts stats from its configured
-              authorized caller (the integration fixture uses shipment)
+  shipment --> identity    optional: carrier must be attested to accept
+  shipment --> escrow      optional: escrow must be funded before pickup
+  shipment --> reputation  optional: reports completion stats
+  reputation --> shipment  checks each rating against a completed shipment
   common: shared Rust types and policy helpers compiled into each contract
 ```
 
 Escrow validates funding against the shipment contract when linked. Document
-registration checks shipment existence, status, and party membership. The
-reputation contract does not have a Rust dependency on shipment; configure its
-authorized caller to the contract or service that will call `update_stats`.
-Identity has no runtime contract dependency on the other crates.
+registration checks shipment existence, status, and party membership.
+Reputation looks up every rated shipment on its `authorized_contract`, so that
+address must be the shipment contract. Identity calls no other contract.
 
 ## Deployment and configuration order
 
@@ -41,8 +41,8 @@ admin.
 
 | Contract | Initialize | Required post-deployment configuration |
 |---|---|---|
-| `shipment` | `initialize(admin)` | None |
-| `identity` | `initialize(admin)` | None |
+| `shipment` | `initialize(admin)` | Optional links, off until set: `set_identity_contract`, `set_escrow_contract`, `set_reputation_contract` |
+| `identity` | `initialize(admin)` | `attest_identity` for each wallet; `verify_identity` is `false` until then |
 | `escrow` | `initialize(admin, token_contract)` | `set_shipment_contract(shipment_address)` and `set_treasury(treasury_address)` |
 | `document` | `initialize(admin, shipment_address)` | Call `set_shipment_contract(shipment_address)` if the address needs to be changed or was not supplied at initialization |
 | `reputation` | `initialize(admin, authorized_contract)` | `set_authorized_contract(address)` whenever the authorized stats caller must be changed |
@@ -52,8 +52,8 @@ party, and amount validation in `fund_escrow`. Without that link, escrow
 funding skips those checks. Document must point at the same shipment deployment
 used by the application. Set treasury explicitly to the intended fee recipient;
 until configured, escrow uses the admin as the treasury. Reputation's
-`authorized_contract` is the only non-admin caller allowed to update stats, so
-it must match the actual caller. The integration fixture initializes it with
+`authorized_contract` is the only non-admin caller allowed to update stats and
+the contract ratings are checked against, so it must be the shipment address. The integration fixture initializes it with
 the shipment address.
 
 ## Build and test
