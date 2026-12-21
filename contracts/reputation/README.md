@@ -20,7 +20,9 @@ score = avg_rating            ← 0-500  rating component (stored ×100)
 | Entrypoint | Who may call | What it does |
 |---|---|---|
 | `initialize(admin, authorized_contract)` | Anyone, once | Sets admin, authorised contract and pause flag. |
-| `rotate_admin(current_admin, new_admin)` | Current admin | Transfers the admin role. |
+| `propose_admin(current_admin, new_admin)` | Current admin | Starts a two-step admin handover. |
+| `accept_admin(new_admin)` | Proposed admin | Completes the handover; requires the new admin's signature. |
+| `cancel_admin(current_admin)` | Current admin | Withdraws a pending proposal. |
 | `set_authorized_contract(addr)` | Admin | Sets the contract allowed to push completion stats. |
 | `get_authorized_contract()` | Read-only | Returns the authorised contract address. |
 | `pause(admin)` / `unpause(admin)` | Admin | Blocks / unblocks state mutation. |
@@ -28,7 +30,7 @@ score = avg_rating            ← 0-500  rating component (stored ×100)
 | `update_user_type(user, user_type)` | The user | Corrects a mis-registered user type in one user-signed call. |
 | `submit_rating(rater, shipment_id, rated, score)` | Rater | Records a 1-5 star rating and updates the rated user's aggregate. |
 | `void_rating(rating_id)` | Admin | Removes a rating and reverses its effect on the aggregate. |
-| `update_stats(caller, user, outcome)` | Authorised contract | Increments the completion counters for `user`. |
+| `update_stats(caller, user, shipment_id, outcome)` | Authorised contract | Increments the completion counters for `user`, once per shipment (`AlreadyCounted` on a repeat). |
 | `calculate_score(user)` | Read-only | Computes the composite score. |
 | `get_reputation(user)` / `get_rating(rating_id)` | Read-only | Profile / rating lookup. |
 | `has_rated_shipment(shipment_id, rater)` | Read-only | Whether `rater` already rated that shipment. |

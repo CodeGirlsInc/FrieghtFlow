@@ -41,6 +41,7 @@ pub fn make_shipment(ctx: &Ctx, shipper: &Address) -> u64 {
         &str(&ctx.env, "Electronics — 50 units"),
         &120,
         &5_000_000_000i128, // 500 XLM
+        &None,
     )
 }
 

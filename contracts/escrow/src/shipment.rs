@@ -2,6 +2,15 @@
 //!
 //! Mirrors `contracts/document/src/shipment.rs`: a `#[contractclient]` avoids
 //! linking the shipment crate into escrow's WASM (which would re-export its
+//! entrypoints). The record comes from `common`, because a `#[contracttype]`
+//! struct only decodes when its fields match the shipment contract's exactly.
+
+use soroban_sdk::{contractclient, Env};
+
+pub use common::shipment::{Shipment, ShipmentStatus};
+
+#[contractclient]` avoids
+//! linking the shipment crate into escrow's WASM (which would re-export its
 //! entrypoints). `Shipment` must stay field-for-field identical to
 //! `contracts/shipment/src/types.rs`, because a `#[contracttype]` struct is
 //! decoded as a map keyed by field name.

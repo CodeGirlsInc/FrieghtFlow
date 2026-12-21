@@ -1,6 +1,6 @@
 //! Storage accessors shared by the contract's entrypoint modules.
 
-use common::TTL_LEDGERS;
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
 use soroban_sdk::{token, Address, Env};
 
 use crate::errors::EscrowError;
@@ -9,23 +9,16 @@ use crate::types::{DataKey, EscrowRecord};
 pub const DEFAULT_MAX_FEE_BPS: u32 = 2_500;
 pub const HARD_MAX_FEE_BPS: u32 = 2_500;
 
+/// Reads the stored admin address (delegates to [`common::admin`] so the
+/// admin key lives in `common` once).
 pub fn admin(env: &Env) -> Result<Address, EscrowError> {
-    env.storage()
-        .instance()
-        .get(&DataKey::Admin)
-        .ok_or(EscrowError::NotInitialized)
+    common::require_admin(env, EscrowError::NotInitialized)
 }
 
+/// Requires that the contract is not paused (delegates to
+/// [`common::require_not_paused`] so the pause key lives in `common` once).
 pub fn require_not_paused(env: &Env) -> Result<(), EscrowError> {
-    if env
-        .storage()
-        .instance()
-        .get(&DataKey::Paused)
-        .unwrap_or(false)
-    {
-        return Err(EscrowError::Paused);
-    }
-    Ok(())
+    common::require_not_paused(env, EscrowError::Paused)
 }
 
 /// Address that receives cancellation fees.
@@ -37,7 +30,7 @@ pub fn treasury(env: &Env) -> Result<Address, EscrowError> {
     if let Some(treasury) = env.storage().instance().get(&DataKey::Treasury) {
         return Ok(treasury);
     }
-    admin(env)
+    common::admin(env).ok_or(EscrowError::NotInitialized)
 }
 
 pub fn max_fee_bps(env: &Env) -> u32 {
@@ -69,8 +62,8 @@ pub fn store(env: &Env, record: &EscrowRecord) {
         .set(&DataKey::Escrow(record.shipment_id), record);
     env.storage().persistent().extend_ttl(
         &DataKey::Escrow(record.shipment_id),
-        TTL_LEDGERS,
-        TTL_LEDGERS,
+        TTL_THRESHOLD,
+        TTL_EXTEND_TO,
     );
 }
 
@@ -95,7 +88,7 @@ pub fn store_settlement_fee(env: &Env, shipment_id: u64, fee: i128) {
     env.storage().persistent().set(&key, &fee);
     env.storage()
         .persistent()
-        .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 /// The ledger timestamp at which `shipment_id` was disputed, or `0` when it
@@ -114,7 +107,7 @@ pub fn store_disputed_at(env: &Env, shipment_id: u64, when: u64) {
     env.storage().persistent().set(&key, &when);
     env.storage()
         .persistent()
-        .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 /// Carrier amount chosen the last time a disputed escrow was split, or `0`
@@ -132,7 +125,7 @@ pub fn store_dispute_split(env: &Env, shipment_id: u64, carrier_amount: i128) {
     env.storage().persistent().set(&key, &carrier_amount);
     env.storage()
         .persistent()
-        .extend_ttl(&key, TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 /// Address of the linked shipment contract, when one has been configured.

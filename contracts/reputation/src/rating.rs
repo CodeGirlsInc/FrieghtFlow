@@ -1,45 +1,17 @@
 //! Submitting 1-5 star ratings for completed shipments.
 
-use common::TTL_LEDGERS;
-use soroban_sdk::{contractclient, contracttype, Address, Env, String, Vec};
+use common::shipment::{Shipment, ShipmentStatus};
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
+use soroban_sdk::{contractclient, Address, Env, Vec};
 
 use crate::errors::ReputationError;
 use crate::types::{DataKey, RatingRecord};
 use crate::{events, storage};
 
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum ShipmentStatus {
-    Created,
-    Accepted,
-    InTransit,
-    Delivered,
-    Completed,
-    Disputed,
-    Cancelled,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, PartialEq)]
-pub struct Shipment {
-    pub id: u64,
-    pub shipper: Address,
-    pub carrier: Option<Address>,
-    pub origin: String,
-    pub destination: String,
-    pub cargo_description: String,
-    pub weight_kg: u32,
-    pub price: i128,
-    pub status: ShipmentStatus,
-    pub created_at: u64,
-    pub updated_at: u64,
-}
-
 #[contractclient(name = "ShipmentClient")]
 pub trait ShipmentInterface {
     fn get_shipment(env: Env, shipment_id: u64) -> Shipment;
 }
-
 
 /// Submit a 1-5 star rating for a completed shipment.
 ///
@@ -49,6 +21,9 @@ pub trait ShipmentInterface {
 /// - Each address can only rate a given shipment once.
 /// - `rater` must be a registered user.
 /// - `rated` must be a registered user.
+/// - The shipment must be `Completed`, and the pair must be its shipper and
+///   carrier. It is looked up on the configured authorized contract, so that
+///   address has to be the shipment contract for ratings to be accepted.
 pub fn submit(
     env: &Env,
     rater: Address,
@@ -70,17 +45,21 @@ pub fn submit(
     // unchecked rater would be the cheapest input for rating-farming.
     storage::load_reputation(env, &rater)?;
 
+    // The rated user must be registered.
+    let mut rep = storage::load_reputation(env, &rated)?;
+
     // Cross-contract check: shipment must exist, be Completed, and the pair
     // must be the actual shipper/carrier (issue #2034).
     let shipment_contract = storage::authorized_contract(env)?;
-    let shipment = ShipmentClient::new(env, &shipment_contract).get_shipment(&shipment_id);
+    let shipment = ShipmentClient::new(env, &shipment_contract)
+        .try_get_shipment(&shipment_id)
+        .map_err(|_| ReputationError::InvalidShipmentState)?
+        .map_err(|_| ReputationError::InvalidShipmentState)?;
     if shipment.status != ShipmentStatus::Completed {
         return Err(ReputationError::InvalidShipmentState);
     }
-    let carrier = shipment.carrier.clone().ok_or(ReputationError::Unauthorized)?;
-    let valid_pair = (rater.clone() == shipment.shipper && rated.clone() == carrier)
-        || (rater.clone() == carrier && rated.clone() == shipment.shipper);
-    if !valid_pair {
+    // `rater != rated` was checked above, so two parties are the two sides.
+    if !shipment.is_party(&rater) || !shipment.is_party(&rated) {
         return Err(ReputationError::Unauthorized);
     }
 
@@ -94,9 +73,6 @@ pub fn submit(
     if raters.contains(&rater) {
         return Err(ReputationError::AlreadyRatedShipment);
     }
-
-    // The rated user must be registered.
-    let mut rep = storage::load_reputation(env, &rated)?;
 
     // Record the rating.
     let rating_id = storage::next_rating_id(env);
@@ -116,7 +92,7 @@ pub fn submit(
         .set(&DataKey::Rating(rating_id), &record);
     env.storage()
         .persistent()
-        .extend_ttl(&DataKey::Rating(rating_id), TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&DataKey::Rating(rating_id), TTL_THRESHOLD, TTL_EXTEND_TO);
 
     // Index the rating by its recipient so the user's reviews are listable.
     storage::append_rating_for(env, &record.rated, rating_id);
@@ -128,8 +104,8 @@ pub fn submit(
         .set(&DataKey::ShipmentRaters(shipment_id), &raters);
     env.storage().persistent().extend_ttl(
         &DataKey::ShipmentRaters(shipment_id),
-        TTL_LEDGERS,
-        TTL_LEDGERS,
+        TTL_THRESHOLD,
+        TTL_EXTEND_TO,
     );
 
     // Update the rated user's reputation.
@@ -185,17 +161,17 @@ pub fn void(env: &Env, rating_id: u64) -> Result<(), ReputationError> {
         env.storage().persistent().set(&raters_key, &remaining);
         env.storage()
             .persistent()
-            .extend_ttl(&raters_key, TTL_LEDGERS, TTL_LEDGERS);
+            .extend_ttl(&raters_key, TTL_THRESHOLD, TTL_EXTEND_TO);
     }
 
     // Reverse the rating's effect on the rated user's aggregate.
     let mut rep = storage::load_reputation(env, &record.rated)?;
-    rep.total_rating_points = rep.total_rating_points.saturating_sub(record.score * 100);
+    rep.total_rating_points = rep.total_rating_points.saturating_sub(record.score as u64 * 100);
     rep.rating_count = rep.rating_count.saturating_sub(1);
     rep.average_rating = if rep.rating_count == 0 {
         0
     } else {
-        rep.total_rating_points / rep.rating_count
+        (rep.total_rating_points / rep.rating_count) as u32
     };
     rep.last_updated = env.ledger().timestamp();
     storage::save_reputation(env, &rep);

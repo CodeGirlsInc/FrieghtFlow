@@ -2,9 +2,9 @@ use document::{DocumentContract, DocumentContractClient, DocumentType, HashAlgor
 use escrow::{EscrowContract, EscrowContractClient, EscrowError, EscrowStatus};
 use identity::{IdentityContract, IdentityContractClient};
 use reputation::{ReputationContract, ReputationContractClient, UserType};
-use shipment::{ShipmentContract, ShipmentContractClient, ShipmentStatus};
+use shipment::{ShipmentContract, ShipmentContractClient, ShipmentError, ShipmentStatus};
 use soroban_sdk::{
-    testutils::{Address as _, BytesN as _},
+    testutils::{Address as _, BytesN as _, Ledger as _},
     token::{Client as TokenClient, StellarAssetClient},
     Address, Bytes, BytesN, Env, String,
 };
@@ -81,6 +81,7 @@ impl Contracts {
             &String::from_str(&self.env, "Freight"),
             &120,
             &PRICE,
+            &None,
         )
     }
 
@@ -211,5 +212,151 @@ fn cancellation_path_retains_the_configured_fee_and_refunds_the_remainder() {
     assert_eq!(
         c.escrow.get_escrow(&shipment_id).status,
         EscrowStatus::Refunded
+    );
+}
+
+#[test]
+fn accept_requires_a_verified_identity_only_when_linked() {
+    let c = Contracts::new();
+    let unlinked = c.create_shipment();
+    c.shipment.accept_shipment(&c.carrier, &unlinked);
+
+    c.shipment
+        .set_identity_contract(&c.admin, &Some(c.identity.address.clone()));
+    let linked = c.create_shipment();
+    assert_eq!(
+        c.shipment.try_accept_shipment(&c.carrier, &linked),
+        Err(Ok(ShipmentError::CarrierIdentityNotRegistered))
+    );
+
+    let hash = BytesN::random(&c.env);
+    c.identity.register_identity(&hash, &c.carrier);
+    // Self-registration is not enough; the platform has to attest it (#2037).
+    assert_eq!(
+        c.shipment.try_accept_shipment(&c.carrier, &linked),
+        Err(Ok(ShipmentError::CarrierIdentityNotRegistered))
+    );
+    c.identity.attest_identity(&c.admin, &c.carrier, &hash);
+    c.shipment.accept_shipment(&c.carrier, &linked);
+}
+
+#[test]
+fn withdrawn_shipment_is_listed_as_open_again() {
+    let c = Contracts::new();
+    let first = c.create_shipment();
+    let second = c.create_shipment();
+    c.shipment.accept_shipment(&c.carrier, &first);
+    assert_eq!(
+        c.shipment.get_open_shipments(&0, &u32::MAX),
+        soroban_sdk::vec![&c.env, second]
+    );
+
+    c.shipment.withdraw_acceptance(&c.carrier, &first);
+    assert_eq!(
+        c.shipment.get_open_shipments(&0, &u32::MAX),
+        soroban_sdk::vec![&c.env, second, first]
+    );
+    assert!(c
+        .shipment
+        .get_shipments_by_carrier(&c.carrier, &0, &10)
+        .is_empty());
+}
+
+#[test]
+fn pickup_requires_funded_escrow_when_linked() {
+    let c = Contracts::new();
+    c.shipment
+        .set_escrow_contract(&c.admin, &Some(c.escrow.address.clone()));
+    let id = c.create_shipment();
+    c.shipment.accept_shipment(&c.carrier, &id);
+
+    assert_eq!(
+        c.shipment.try_mark_in_transit(&c.carrier, &id),
+        Err(Ok(ShipmentError::EscrowNotFunded))
+    );
+    c.fund(&c.shipper, id);
+    c.shipment.mark_in_transit(&c.carrier, &id);
+}
+
+#[test]
+fn completion_and_dispute_report_stats_when_linked() {
+    let c = Contracts::new();
+    c.shipment
+        .set_reputation_contract(&c.admin, &Some(c.reputation.address.clone()));
+    c.reputation.register_user(&c.shipper, &UserType::Shipper);
+    c.reputation.register_user(&c.carrier, &UserType::Carrier);
+
+    let done = c.create_shipment();
+    c.shipment.accept_shipment(&c.carrier, &done);
+    c.shipment.mark_in_transit(&c.carrier, &done);
+    c.shipment.mark_delivered(&c.carrier, &done);
+    c.shipment.confirm_delivery(&c.shipper, &done);
+
+    let disputed = c.create_shipment();
+    c.shipment.accept_shipment(&c.carrier, &disputed);
+    c.shipment.mark_in_transit(&c.carrier, &disputed);
+    c.shipment.raise_dispute(&c.shipper, &disputed, &None);
+    c.shipment.resolve_dispute(&disputed, &false);
+
+    let carrier = c.reputation.get_reputation(&c.carrier);
+    assert_eq!((carrier.total_completed, carrier.on_time_count), (1, 1));
+    let shipper = c.reputation.get_reputation(&c.shipper);
+    assert_eq!((shipper.success_count, shipper.cancel_count), (1, 1));
+}
+
+#[test]
+fn unregistered_parties_do_not_block_completion() {
+    let c = Contracts::new();
+    c.shipment
+        .set_reputation_contract(&c.admin, &Some(c.reputation.address.clone()));
+    let id = c.create_shipment();
+    c.shipment.accept_shipment(&c.carrier, &id);
+    c.shipment.mark_in_transit(&c.carrier, &id);
+    c.shipment.mark_delivered(&c.carrier, &id);
+    c.shipment.confirm_delivery(&c.shipper, &id);
+    assert_eq!(
+        c.shipment.get_shipment(&id).status,
+        ShipmentStatus::Completed
+    );
+}
+
+#[test]
+fn shipments_expire_only_after_their_deadline() {
+    let c = Contracts::new();
+    let deadline = c.env.ledger().timestamp() + 100;
+    let post = |expires_at: Option<u64>| {
+        c.shipment.create_shipment(
+            &c.shipper,
+            &String::from_str(&c.env, "Nairobi"),
+            &String::from_str(&c.env, "Mombasa"),
+            &String::from_str(&c.env, "Freight"),
+            &120,
+            &PRICE,
+            &expires_at,
+        )
+    };
+    let open = post(Some(deadline));
+    let accepted = post(Some(deadline));
+    let no_expiry = post(None);
+    c.shipment.accept_shipment(&c.carrier, &accepted);
+
+    assert_eq!(
+        c.shipment.try_expire_shipment(&open),
+        Err(Ok(ShipmentError::NotExpired))
+    );
+    c.env.ledger().set_timestamp(deadline);
+    c.shipment.expire_shipment(&open);
+    c.shipment.expire_shipment(&accepted);
+    assert_eq!(
+        c.shipment.try_expire_shipment(&no_expiry),
+        Err(Ok(ShipmentError::NotExpired))
+    );
+
+    let expired = c.shipment.get_shipment(&accepted);
+    assert_eq!(expired.status, ShipmentStatus::Cancelled);
+    assert_eq!(expired.carrier, None);
+    assert_eq!(
+        c.shipment.get_open_shipments(&0, &10),
+        soroban_sdk::vec![&c.env, no_expiry]
     );
 }

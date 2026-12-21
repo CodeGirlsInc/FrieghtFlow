@@ -15,8 +15,12 @@ pub enum ReputationError {
     UserTypeMismatch = 9,
     RatingNotFound = 10,
     Paused = 11,
+    /// `accept_admin`/`cancel_admin` was called with no handover pending.
+    NoPendingAdmin = 12,
+    /// This (shipment, user) has already been counted for stats (issue #2033).
+    AlreadyCounted = 13,
     /// User type cannot be changed after history exists (issue #2035).
-    UserTypeLocked = 12,
+    UserTypeLocked = 14,
     /// Rating is only allowed for a completed shipment with valid parties (issue #2034).
-    InvalidShipmentState = 13,
+    InvalidShipmentState = 15,
 }

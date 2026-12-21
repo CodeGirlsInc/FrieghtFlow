@@ -189,6 +189,7 @@ fn test_invalid_input_zero_weight() {
         &str(&ctx.env, "cargo"),
         &0u32,
         &1_000i128,
+        &None,
     );
     assert_eq!(result, Err(Ok(ShipmentError::InvalidInput)));
 }
@@ -208,6 +209,7 @@ fn test_invalid_input_excessive_bounds() {
         &str(&ctx.env, "cargo"),
         &1_000_001u32,
         &1_000i128,
+        &None,
     );
     assert_eq!(result, Err(Ok(ShipmentError::InvalidInput)));
 
@@ -219,6 +221,7 @@ fn test_invalid_input_excessive_bounds() {
         &str(&ctx.env, "cargo"),
         &100u32,
         &1_000i128,
+        &None,
     );
     assert_eq!(result, Err(Ok(ShipmentError::InvalidInput)));
 }
@@ -236,6 +239,7 @@ fn test_invalid_input_empty_strings() {
         &str(&ctx.env, "cargo"),
         &100u32,
         &1_000i128,
+        &None,
     );
     assert_eq!(result, Err(Ok(ShipmentError::InvalidInput)));
 
@@ -247,6 +251,7 @@ fn test_invalid_input_empty_strings() {
         &str(&ctx.env, "cargo"),
         &100u32,
         &1_000i128,
+        &None,
     );
     assert_eq!(result, Err(Ok(ShipmentError::InvalidInput)));
 
@@ -258,6 +263,7 @@ fn test_invalid_input_empty_strings() {
         &str(&ctx.env, ""),
         &100u32,
         &1_000i128,
+        &None,
     );
     assert_eq!(result, Err(Ok(ShipmentError::InvalidInput)));
 }
@@ -275,6 +281,7 @@ fn test_single_character_fields_accepted() {
         &str(&ctx.env, "C"),
         &100u32,
         &1_000i128,
+        &None,
     );
 
     let s = ctx.client.get_shipment(&id);

@@ -41,6 +41,7 @@ fn test_submit_rating_emits_submitted_and_updated() {
     ctx.client.register_user(&rater, &UserType::Shipper);
     ctx.client.register_user(&carrier, &UserType::Carrier);
 
+    ctx.completed(7, &rater, &carrier);
     let rating_id = ctx.client.submit_rating(&rater, &7u64, &carrier, &5u32);
 
     let submitted = emitted(&ctx.env, &ctx.client.address, "submitted");
@@ -71,7 +72,7 @@ fn test_update_stats_emits_updated() {
     ctx.client.register_user(&carrier, &UserType::Carrier);
 
     ctx.client
-        .update_stats(&ctx.auth_contract, &carrier, &Outcome::OnTime);
+        .update_stats(&ctx.auth_contract, &carrier, &1u64, &Outcome::OnTime);
 
     let payload = only_reputation(&ctx, "updated");
     assert_eq!(payload.total_completed, 1);
@@ -93,7 +94,7 @@ fn test_rejected_call_emits_nothing() {
 
     let _ = ctx
         .client
-        .try_update_stats(&random, &carrier, &Outcome::OnTime);
+        .try_update_stats(&random, &carrier, &1u64, &Outcome::OnTime);
     assert!(no_events(&ctx.env));
 }
 

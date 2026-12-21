@@ -14,7 +14,7 @@ fn test_register_and_verify() {
 
     ctx.client.register_identity(&hash, &wallet);
 
-    assert!(ctx.client.verify_identity(&wallet));
+    assert!(ctx.client.is_registered(&wallet));
     assert_eq!(ctx.client.get_user_identity(&wallet), hash);
 }
 
@@ -40,7 +40,7 @@ fn test_update_identity() {
     ctx.client.register_identity(&hash, &wallet);
     ctx.client.update_identity(&wallet, &new_hash);
 
-    assert!(ctx.client.verify_identity(&wallet));
+    assert!(ctx.client.is_registered(&wallet));
     assert_eq!(ctx.client.get_user_identity(&wallet), new_hash);
 }
 
@@ -63,10 +63,10 @@ fn test_revoke_identity() {
     let hash = BytesN::random(&ctx.env);
 
     ctx.client.register_identity(&hash, &wallet);
-    assert!(ctx.client.verify_identity(&wallet));
+    assert!(ctx.client.is_registered(&wallet));
 
     ctx.client.revoke_identity(&wallet);
-    assert!(!ctx.client.verify_identity(&wallet));
+    assert!(!ctx.client.is_registered(&wallet));
 }
 
 #[test]
@@ -112,15 +112,15 @@ fn test_revoke_then_reregister_succeeds() {
 
     // Initial registration.
     ctx.client.register_identity(&hash, &wallet);
-    assert!(ctx.client.verify_identity(&wallet));
+    assert!(ctx.client.is_registered(&wallet));
 
     // Admin revokes.
     ctx.client.revoke_identity(&wallet);
-    assert!(!ctx.client.verify_identity(&wallet));
+    assert!(!ctx.client.is_registered(&wallet));
 
     // Fresh re-registration with a new hash must succeed, not return AlreadyRegistered.
     ctx.client.register_identity(&new_hash, &wallet);
-    assert!(ctx.client.verify_identity(&wallet));
+    assert!(ctx.client.is_registered(&wallet));
     assert_eq!(ctx.client.get_user_identity(&wallet), new_hash);
 }
 
@@ -161,5 +161,56 @@ fn test_revoke_then_reregister_same_hash_succeeds() {
     ctx.client.revoke_identity(&wallet);
     // Same hash — this is a valid "restore" scenario.
     ctx.client.register_identity(&hash, &wallet);
+    assert!(ctx.client.is_registered(&wallet));
+}
+
+// --- Issue #2037: only attested wallets are verified ---
+
+#[test]
+fn test_verify_identity_requires_attestation() {
+    let ctx = setup();
+    let wallet = Address::generate(&ctx.env);
+    let hash = BytesN::random(&ctx.env);
+    ctx.client.register_identity(&hash, &wallet);
+    assert!(!ctx.client.verify_identity(&wallet));
+
+    assert_eq!(
+        ctx.client.try_attest_identity(&wallet, &wallet, &hash),
+        Err(Ok(IdentityError::Unauthorized))
+    );
+    assert_eq!(
+        ctx.client
+            .try_attest_identity(&ctx.admin, &wallet, &BytesN::random(&ctx.env)),
+        Err(Ok(IdentityError::HashMismatch))
+    );
+
+    ctx.client.attest_identity(&ctx.admin, &wallet, &hash);
     assert!(ctx.client.verify_identity(&wallet));
+}
+
+#[test]
+fn test_attestation_does_not_outlive_the_attested_hash() {
+    let ctx = setup();
+    let wallet = Address::generate(&ctx.env);
+    let hash = BytesN::random(&ctx.env);
+    let other = BytesN::random(&ctx.env);
+
+    // Re-pointing at another hash.
+    ctx.client.register_identity(&hash, &wallet);
+    ctx.client.attest_identity(&ctx.admin, &wallet, &hash);
+    ctx.client.update_identity(&wallet, &other);
+    assert!(!ctx.client.verify_identity(&wallet));
+
+    // Leaving and registering again.
+    ctx.client.attest_identity(&ctx.admin, &wallet, &other);
+    ctx.client.deregister_identity(&wallet);
+    ctx.client.register_identity(&hash, &wallet);
+    assert!(!ctx.client.verify_identity(&wallet));
+
+    // Revoked, reinstated and registered again.
+    ctx.client.attest_identity(&ctx.admin, &wallet, &hash);
+    ctx.client.revoke_identity(&wallet);
+    ctx.client.reinstate_identity(&ctx.admin, &wallet);
+    ctx.client.register_identity(&hash, &wallet);
+    assert!(!ctx.client.verify_identity(&wallet));
 }
