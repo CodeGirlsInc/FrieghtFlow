@@ -73,13 +73,10 @@ Threat model and pre-deployment checklist for the five Soroban contracts in
   disputes in its own favour, verify forged documents and void legitimate
   ratings. Mitigation is operational: `propose_admin`/`accept_admin` to a fresh key and
   `pause` during an incident.
-- **Reputation type switching.** `update_user_type` lets a user relabel
-  themselves; per-type counters are preserved, so the score composition
-  changes with the label. Treated as a correctness risk for ranking, not
-  for funds.
-- **Ratings are not shipment-verified on-chain.** `submit_rating` records a
-  `shipment_id` but does not prove that shipment completed; correctness
-  depends on the caller's off-chain validation.
+- **Ratings depend on the authorised-contract link.** `submit_rating` looks the
+  shipment up on `AuthorizedContract` and requires it to be `Completed` between
+  exactly those two parties. If that link is a backend account rather than the
+  shipment contract, every rating is rejected.
 - **Escrow settlement is currently admin-driven**, not automatically wired
   to shipment transitions; a silent admin delays payouts.
 

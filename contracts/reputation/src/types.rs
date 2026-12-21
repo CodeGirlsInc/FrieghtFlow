@@ -15,8 +15,8 @@ pub struct Reputation {
     pub user_type: UserType,
     pub total_completed: u32,
     /// Sum of all rating scores × 100 (for fixed-point average).
-    pub total_rating_points: u32,
-    pub rating_count: u32,
+    pub total_rating_points: u64,
+    pub rating_count: u64,
     /// On-time deliveries (carriers only).
     pub on_time_count: u32,
     /// Late deliveries (carriers only).

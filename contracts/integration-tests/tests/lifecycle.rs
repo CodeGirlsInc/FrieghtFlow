@@ -229,8 +229,14 @@ fn accept_requires_a_verified_identity_only_when_linked() {
         Err(Ok(ShipmentError::CarrierIdentityNotRegistered))
     );
 
-    c.identity
-        .register_identity(&BytesN::random(&c.env), &c.carrier);
+    let hash = BytesN::random(&c.env);
+    c.identity.register_identity(&hash, &c.carrier);
+    // Self-registration is not enough; the platform has to attest it (#2037).
+    assert_eq!(
+        c.shipment.try_accept_shipment(&c.carrier, &linked),
+        Err(Ok(ShipmentError::CarrierIdentityNotRegistered))
+    );
+    c.identity.attest_identity(&c.admin, &c.carrier, &hash);
     c.shipment.accept_shipment(&c.carrier, &linked);
 }
 

@@ -224,9 +224,51 @@ impl IdentityContract {
         Ok(())
     }
 
-    /// Returns true if `wallet` has a registered identity.
+    /// Returns true if `wallet` has an attested, non-revoked identity (issue #2037).
     pub fn verify_identity(env: Env, wallet: Address) -> bool {
+        if env.storage().persistent().has(&DataKey::Revoked(wallet.clone())) {
+            return false;
+        }
+        env.storage().persistent().has(&DataKey::Attested(wallet))
+    }
+
+    /// Backward-compatible getter: raw registration exists (attested or not) (issue #2037).
+    pub fn is_registered(env: Env, wallet: Address) -> bool {
+        if env.storage().persistent().has(&DataKey::Revoked(wallet.clone())) {
+            return false;
+        }
         env.storage().persistent().has(&DataKey::Identity(wallet))
+    }
+
+    /// Admin attests a registered wallet identity (issue #2037).
+    pub fn attest_identity(
+        env: Env,
+        admin: Address,
+        wallet: Address,
+        user_id_hash: BytesN<32>,
+    ) -> Result<(), IdentityError> {
+        common::extend_instance_ttl(&env);
+        admin.require_auth();
+        if admin != common::require_admin(&env, IdentityError::NotInitialized)? {
+            return Err(IdentityError::Unauthorized);
+        }
+        common::require_not_paused(&env, IdentityError::Paused)?;
+        let stored: BytesN<32> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Identity(wallet.clone()))
+            .ok_or(IdentityError::NotRegistered)?;
+        if stored != user_id_hash {
+            return Err(IdentityError::HashMismatch);
+        }
+        if env.storage().persistent().has(&DataKey::Revoked(wallet.clone())) {
+            return Err(IdentityError::WalletRevoked);
+        }
+        env.storage().persistent().set(&DataKey::Attested(wallet.clone()), &true);
+        env.storage()
+            .persistent()
+            .extend_ttl(&DataKey::Attested(wallet), TTL_THRESHOLD, TTL_EXTEND_TO);
+        Ok(())
     }
 
     /// Returns the user_id_hash for `wallet`.
@@ -389,7 +431,15 @@ impl IdentityContract {
 
     /// Remove `wallet` from the reverse index for `user_id_hash`, dropping
     /// the index entry entirely once it is empty.
+    ///
+    /// Also drops the wallet's attestation: it vouches for this exact wallet
+    /// and hash pair, so revoking, deregistering or re-pointing the wallet must
+    /// not leave it verified.
     fn unindex_wallet(env: &Env, user_id_hash: &BytesN<32>, wallet: &Address) {
+        env.storage()
+            .persistent()
+            .remove(&DataKey::Attested(wallet.clone()));
+
         let key = DataKey::HashToWallets(user_id_hash.clone());
         let wallets: Vec<Address> = env
             .storage()

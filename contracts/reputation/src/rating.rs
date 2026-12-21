@@ -1,11 +1,17 @@
 //! Submitting 1-5 star ratings for completed shipments.
 
+use common::shipment::{Shipment, ShipmentStatus};
 use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
-use soroban_sdk::{Address, Env, Vec};
+use soroban_sdk::{contractclient, Address, Env, Vec};
 
 use crate::errors::ReputationError;
 use crate::types::{DataKey, RatingRecord};
 use crate::{events, storage};
+
+#[contractclient(name = "ShipmentClient")]
+pub trait ShipmentInterface {
+    fn get_shipment(env: Env, shipment_id: u64) -> Shipment;
+}
 
 /// Submit a 1-5 star rating for a completed shipment.
 ///
@@ -15,6 +21,9 @@ use crate::{events, storage};
 /// - Each address can only rate a given shipment once.
 /// - `rater` must be a registered user.
 /// - `rated` must be a registered user.
+/// - The shipment must be `Completed`, and the pair must be its shipper and
+///   carrier. It is looked up on the configured authorized contract, so that
+///   address has to be the shipment contract for ratings to be accepted.
 pub fn submit(
     env: &Env,
     rater: Address,
@@ -36,6 +45,24 @@ pub fn submit(
     // unchecked rater would be the cheapest input for rating-farming.
     storage::load_reputation(env, &rater)?;
 
+    // The rated user must be registered.
+    let mut rep = storage::load_reputation(env, &rated)?;
+
+    // Cross-contract check: shipment must exist, be Completed, and the pair
+    // must be the actual shipper/carrier (issue #2034).
+    let shipment_contract = storage::authorized_contract(env)?;
+    let shipment = ShipmentClient::new(env, &shipment_contract)
+        .try_get_shipment(&shipment_id)
+        .map_err(|_| ReputationError::InvalidShipmentState)?
+        .map_err(|_| ReputationError::InvalidShipmentState)?;
+    if shipment.status != ShipmentStatus::Completed {
+        return Err(ReputationError::InvalidShipmentState);
+    }
+    // `rater != rated` was checked above, so two parties are the two sides.
+    if !shipment.is_party(&rater) || !shipment.is_party(&rated) {
+        return Err(ReputationError::Unauthorized);
+    }
+
     // Prevent duplicate ratings per shipment per rater.
     let mut raters: Vec<Address> = env
         .storage()
@@ -46,9 +73,6 @@ pub fn submit(
     if raters.contains(&rater) {
         return Err(ReputationError::AlreadyRatedShipment);
     }
-
-    // The rated user must be registered.
-    let mut rep = storage::load_reputation(env, &rated)?;
 
     // Record the rating.
     let rating_id = storage::next_rating_id(env);
@@ -85,9 +109,9 @@ pub fn submit(
     );
 
     // Update the rated user's reputation.
-    rep.total_rating_points += score * 100;
+    rep.total_rating_points += (score as u64) * 100;
     rep.rating_count += 1;
-    rep.average_rating = rep.total_rating_points / rep.rating_count;
+    rep.average_rating = (rep.total_rating_points / rep.rating_count) as u32;
     rep.last_updated = now;
     storage::save_reputation(env, &rep);
 
@@ -142,12 +166,12 @@ pub fn void(env: &Env, rating_id: u64) -> Result<(), ReputationError> {
 
     // Reverse the rating's effect on the rated user's aggregate.
     let mut rep = storage::load_reputation(env, &record.rated)?;
-    rep.total_rating_points = rep.total_rating_points.saturating_sub(record.score * 100);
+    rep.total_rating_points = rep.total_rating_points.saturating_sub(record.score as u64 * 100);
     rep.rating_count = rep.rating_count.saturating_sub(1);
     rep.average_rating = if rep.rating_count == 0 {
         0
     } else {
-        rep.total_rating_points / rep.rating_count
+        (rep.total_rating_points / rep.rating_count) as u32
     };
     rep.last_updated = env.ledger().timestamp();
     storage::save_reputation(env, &rep);

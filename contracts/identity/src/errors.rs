@@ -29,4 +29,6 @@ pub enum IdentityError {
     NotRevoked = 9,
     /// `accept_admin`/`cancel_admin` was called with no handover pending.
     NoPendingAdmin = 10,
+    /// `attest_identity` named a hash the wallet is not registered under.
+    HashMismatch = 11,
 }

@@ -16,6 +16,9 @@
 use proptest::prelude::*;
 use soroban_sdk::{testutils::Address as _, Address, Env};
 
+use common::shipment::ShipmentStatus;
+
+use super::{mock_shipment, put_shipment};
 use crate::contract::{ReputationContract, ReputationContractClient};
 use crate::outcome::Outcome;
 use crate::types::UserType;
@@ -88,8 +91,8 @@ struct Rating {
 struct UserState {
     user_type: UserType,
     total_completed: u32,
-    total_rating_points: u32,
-    rating_count: u32,
+    total_rating_points: u64,
+    rating_count: u64,
     on_time_count: u32,
     late_count: u32,
     success_count: u32,
@@ -182,9 +185,9 @@ impl Model {
                     score: *score,
                 });
                 let user = self.users[*rated].as_mut().expect("rated user registered");
-                user.total_rating_points += score * 100;
+                user.total_rating_points += *score as u64 * 100;
                 user.rating_count += 1;
-                user.average_rating = user.total_rating_points / user.rating_count;
+                user.average_rating = (user.total_rating_points / user.rating_count) as u32;
                 Ok(())
             }
             Op::Stats {
@@ -231,12 +234,12 @@ impl Model {
                     .as_mut()
                     .expect("rated user registered");
                 user.total_rating_points =
-                    user.total_rating_points.saturating_sub(rating.score * 100);
+                    user.total_rating_points.saturating_sub(rating.score as u64 * 100);
                 user.rating_count = user.rating_count.saturating_sub(1);
                 user.average_rating = if user.rating_count == 0 {
                     0
                 } else {
-                    user.total_rating_points / user.rating_count
+                    (user.total_rating_points / user.rating_count) as u32
                 };
                 Ok(())
             }
@@ -258,7 +261,7 @@ proptest! {
         env.mock_all_auths();
 
         let admin = Address::generate(&env);
-        let auth_contract = Address::generate(&env);
+        let auth_contract = env.register(mock_shipment::MockShipment {}, ());
         let contract_id = env.register(ReputationContract {}, ());
         let client = ReputationContractClient::new(&env, &contract_id);
         client.initialize(&admin, &auth_contract);
@@ -287,7 +290,17 @@ proptest! {
                     rated,
                     shipment_id,
                     score,
-                } => client.try_submit_rating(&users[*rater], shipment_id, &users[*rated], score),
+                } => {
+                    put_shipment(
+                        &env,
+                        &auth_contract,
+                        *shipment_id,
+                        &users[*rater],
+                        &users[*rated],
+                        ShipmentStatus::Completed,
+                    );
+                    client.try_submit_rating(&users[*rater], shipment_id, &users[*rated], score)
+                }
                 Op::Stats {
                     user,
                     was_on_time,
@@ -352,7 +365,7 @@ proptest! {
                             );
                             prop_assert_eq!(
                                 rep.average_rating,
-                                rep.total_rating_points / rep.rating_count
+                                (rep.total_rating_points / rep.rating_count) as u32
                             );
                         }
 

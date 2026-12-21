@@ -110,7 +110,7 @@ pub fn score(env: &Env, user: Address) -> Result<u32, ReputationError> {
     let rate_component = ((hits as u64 * 100 * 3) / rep.total_completed as u64) as u32;
 
     // How many completed shipments were actually rated × 2 → 0-200
-    let rated_pct = (rep.rating_count as u64 * 100) / rep.total_completed as u64;
+    let rated_pct = rep.rating_count.saturating_mul(100) / rep.total_completed as u64;
     let completion_component = (rated_pct * 2).min(200) as u32;
 
     Ok((rating_component + rate_component + completion_component).min(1000))

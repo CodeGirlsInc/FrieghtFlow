@@ -108,6 +108,7 @@ fn test_calculate_score_perfect_carrier() {
     ctx.client.register_user(&carrier, &UserType::Carrier);
 
     // 5-star rating
+    ctx.completed(1, &rater, &carrier);
     ctx.client.submit_rating(&rater, &1u64, &carrier, &5u32);
     // Perfect on-time record
     ctx.client
@@ -126,6 +127,7 @@ fn test_calculate_score_shipper() {
     ctx.client.register_user(&rater, &UserType::Carrier);
     ctx.client.register_user(&shipper, &UserType::Shipper);
 
+    ctx.completed(1, &rater, &shipper);
     ctx.client.submit_rating(&rater, &1u64, &shipper, &4u32); // 4 stars
     // 1 successful out of 2 completed.
     ctx.client

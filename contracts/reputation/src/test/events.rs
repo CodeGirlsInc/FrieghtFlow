@@ -41,6 +41,7 @@ fn test_submit_rating_emits_submitted_and_updated() {
     ctx.client.register_user(&rater, &UserType::Shipper);
     ctx.client.register_user(&carrier, &UserType::Carrier);
 
+    ctx.completed(7, &rater, &carrier);
     let rating_id = ctx.client.submit_rating(&rater, &7u64, &carrier, &5u32);
 
     let submitted = emitted(&ctx.env, &ctx.client.address, "submitted");

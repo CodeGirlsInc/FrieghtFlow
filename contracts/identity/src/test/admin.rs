@@ -22,7 +22,7 @@ fn test_admin_rotation_and_pause_gate() {
 
     ctx.client.unpause(&new_admin);
     ctx.client.register_identity(&hash, &wallet);
-    assert!(ctx.client.verify_identity(&wallet));
+    assert!(ctx.client.is_registered(&wallet));
 }
 
 /// Issue #2023: two-step admin handover.
