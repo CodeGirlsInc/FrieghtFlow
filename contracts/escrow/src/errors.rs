@@ -31,4 +31,13 @@ pub enum EscrowError {
     AmountMismatch = 15,
     /// Funds are still held in the current token, so it cannot be replaced.
     EscrowsOutstanding = 16,
+    /// The caller-supplied shipper is not the shipment's recorded shipper.
+    ShipperMismatch = 17,
+    /// The cancellation fee exceeds the configured maximum.
+    FeeExceedsMaximum = 18,
+    /// The configured maximum fee exceeds the contract's hard ceiling.
+    FeeLimitTooHigh = 19,
+    /// A getter was called with a shipment id that was never funded, so there
+    /// is no escrow record to read (issue #2022).
+    EscrowNotFound = 20,
 }

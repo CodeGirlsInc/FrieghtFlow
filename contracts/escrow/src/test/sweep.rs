@@ -28,6 +28,7 @@ fn test_sweep_transfers_only_excess_and_emits_event() {
         excess
     );
 
+    // The locked balance remains available for the ordinary settlement path.
     ctx.client.release_payment(&SHIPMENT_ID);
     assert_eq!(ctx.token().balance(&ctx.carrier), AMOUNT);
 }

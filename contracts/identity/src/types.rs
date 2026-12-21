@@ -4,8 +4,9 @@ use soroban_sdk::{contracttype, Address, BytesN};
 #[derive(Clone)]
 pub enum DataKey {
     Identity(Address),
-    Admin,
-    Paused,
+    /// `Address` → the proposed new admin awaiting acceptance (two-step
+    /// handover, [`crate::contract::propose_admin`]/`accept_admin`).
+    PendingAdmin,
     /// Reverse index: `user_id_hash` → the wallets currently registered
     /// against it (as a `Vec<Address>`). Kept consistent with `Identity` by
     /// every mutation path — `register_identity`, `update_identity`, and
@@ -16,4 +17,6 @@ pub enum DataKey {
     /// admin revocation cannot be undone by the wallet simply re-registering.
     /// `reinstate_identity` clears it; self-deregistration never writes it.
     Revoked(Address),
+    /// wallet -> attestation flag (admin/backend attested) (issue #2037).
+    Attested(Address),
 }

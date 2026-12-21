@@ -1,0 +1,42 @@
+//! The escrow record shared by the escrow contract and its consumers.
+//!
+//! `shipment` decodes this value from a cross-contract `get_escrow` call, so it
+//! is defined once here for the same reason as [`crate::shipment`].
+
+use soroban_sdk::{contracttype, Address};
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum EscrowStatus {
+    /// Declared for a potential future two-step create-then-fund flow.
+    ///
+    /// **Currently unused:** `funding::fund` is the only place an
+    /// `EscrowRecord` is ever constructed, and it sets `status: Funded`
+    /// immediately — there is no `create_escrow` entrypoint that would
+    /// produce a `Pending` record. This variant is retained for ABI
+    /// stability (removing it would change the on-chain encoding of the
+    /// enum) but must not be matched as a valid live state anywhere in
+    /// the contract logic until a two-step flow is intentionally added.
+    Pending,
+    /// Funds are held in the contract.
+    Funded,
+    /// Payment released to carrier — shipment completed.
+    Released,
+    /// Funds returned to shipper — shipment cancelled.
+    Refunded,
+    /// In dispute — awaiting admin resolution.
+    Disputed,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, PartialEq)]
+pub struct EscrowRecord {
+    pub shipment_id: u64,
+    pub shipper: Address,
+    pub carrier: Address,
+    /// Amount of tokens held (in the token's base unit, e.g. stroops for XLM).
+    pub amount: i128,
+    pub status: EscrowStatus,
+    pub funded_at: u64,
+    pub settled_at: u64,
+}

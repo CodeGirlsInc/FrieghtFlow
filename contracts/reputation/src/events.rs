@@ -8,7 +8,7 @@
 //! `submit_rating` emits both — the rating was recorded *and* the aggregate
 //! moved — so an indexer can follow either stream on its own.
 
-use soroban_sdk::{symbol_short, Env, Symbol};
+use soroban_sdk::{symbol_short, Address, Env, Symbol};
 
 use crate::types::{RatingRecord, Reputation};
 
@@ -48,4 +48,47 @@ pub fn updated(env: &Env, rep: &Reputation) {
         (subject(env), symbol_short!("updated"), rep.user.clone()),
         rep.clone(),
     );
+}
+
+/// `(reputation, initialized)` → the admin that was set at deployment.
+pub fn initialized(env: &Env, admin: &Address) {
+    env.events().publish(
+        (subject(env), Symbol::new(env, "initialized"), admin.clone()),
+        admin.clone(),
+    );
+}
+
+/// `(reputation, admin_changed)` → the new admin address.
+pub fn admin_changed(env: &Env, new_admin: &Address) {
+    env.events().publish(
+        (subject(env), Symbol::new(env, "admin_changed"), new_admin.clone()),
+        new_admin.clone(),
+    );
+}
+
+/// `(reputation, admin_proposed)` → the proposed new admin awaiting acceptance.
+pub fn admin_proposed(env: &Env, new_admin: &Address) {
+    env.events().publish(
+        (
+            subject(env),
+            Symbol::new(env, "admin_proposed"),
+            new_admin.clone(),
+        ),
+        new_admin.clone(),
+    );
+}
+
+/// `(reputation, paused)` → the admin that paused the contract.
+pub fn paused(env: &Env, admin: &Address) {
+    env.events()
+        .publish((subject(env), symbol_short!("paused"), admin.clone()), admin.clone());
+}
+
+/// `(reputation, unpaused)` → the admin that unpaused the contract.
+pub fn unpaused(env: &Env, admin: &Address) {
+    env.events()
+        .publish(
+            (subject(env), symbol_short!("unpaused"), admin.clone()),
+            admin.clone(),
+        );
 }

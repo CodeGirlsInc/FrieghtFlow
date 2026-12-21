@@ -55,6 +55,10 @@ pub fn update(env: &Env, user: Address, user_type: UserType) -> Result<(), Reput
     storage::require_not_paused(env)?;
 
     let mut rep = storage::load_reputation(env, &user)?;
+    // Only allow type correction before any history accumulates (issue #2035).
+    if rep.total_completed != 0 || rep.rating_count != 0 {
+        return Err(ReputationError::UserTypeLocked);
+    }
 
     rep.user_type = user_type;
     rep.last_updated = env.ledger().timestamp();

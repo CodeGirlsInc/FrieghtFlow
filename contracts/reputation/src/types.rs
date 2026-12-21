@@ -15,8 +15,8 @@ pub struct Reputation {
     pub user_type: UserType,
     pub total_completed: u32,
     /// Sum of all rating scores × 100 (for fixed-point average).
-    pub total_rating_points: u32,
-    pub rating_count: u32,
+    pub total_rating_points: u64,
+    pub rating_count: u64,
     /// On-time deliveries (carriers only).
     pub on_time_count: u32,
     /// Late deliveries (carriers only).
@@ -46,16 +46,19 @@ pub struct RatingRecord {
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
-    Admin,
     AuthorizedContract, // Shipment contract allowed to call update_stats
     RatingCounter,
     Reputation(Address),
     Rating(u64),
     ShipmentRaters(u64), // Vec<Address> — who has already rated this shipment
-    Paused,
+    /// `Address` → the proposed new admin awaiting acceptance (two-step
+    /// handover, [`crate::contract::propose_admin`]/`accept_admin`).
+    PendingAdmin,
     /// rated address → Vec<u64> of rating ids received by that user.
     ///
     /// Kept as a separate index so a user's reviews are listable without
     /// scanning every rating id. Maintained on submit and void.
     RatingsFor(Address),
+    /// (shipment_id, user) -> true once stats were counted (idempotency, #2033).
+    ShipmentCounted(u64, Address),
 }

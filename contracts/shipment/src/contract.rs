@@ -19,50 +19,174 @@ impl ShipmentContract {
     /// One-time setup.
     pub fn initialize(env: Env, admin: Address) -> Result<(), ShipmentError> {
         admin.require_auth();
-        if env.storage().instance().has(&DataKey::Admin) {
+        if common::admin(&env).is_some() {
             return Err(ShipmentError::AlreadyInitialized);
         }
-        env.storage().instance().set(&DataKey::Admin, &admin);
-        env.storage().instance().set(&DataKey::Paused, &false);
+        env.storage().instance().set(&common::ADMIN_KEY, &admin);
+        common::set_paused(&env, false);
         env.storage().persistent().set(&DataKey::Counter, &0u64);
         common::extend_instance_ttl(&env);
+        events::initialized(&env, &admin);
         Ok(())
     }
 
-    /// Transfer admin rights to a new address. Callable only by the current admin.
-    pub fn rotate_admin(
+    /// Propose a new admin. Callable only by the current admin, which starts a
+    /// two-step handover: the proposal is stored under `PendingAdmin` and only
+    /// takes effect once the new admin calls [`accept_admin`].
+    pub fn propose_admin(
         env: Env,
         current_admin: Address,
         new_admin: Address,
     ) -> Result<(), ShipmentError> {
         common::extend_instance_ttl(&env);
-        current_admin.require_auth();
-        if current_admin != storage::admin(&env)? {
+        let admin = common::require_admin(&env, ShipmentError::NotInitialized)?;
+        admin.require_auth();
+        if admin != current_admin {
             return Err(ShipmentError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        if new_admin == current_admin {
+            return Err(ShipmentError::SelfDealing);
+        }
+        env.storage().instance().set(&DataKey::PendingAdmin, &new_admin);
+        events::admin_proposed(&env, &new_admin);
         Ok(())
     }
 
-    /// Admin-only: pause all state-mutating entrypoints.
-    pub fn pause(env: Env, admin: Address) -> Result<(), ShipmentError> {
+    /// Accept a pending admin transfer. Callable only by the proposed new
+    /// admin, which completes the two-step handover started by
+    /// [`propose_admin`].
+    pub fn accept_admin(env: Env, new_admin: Address) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
+        new_admin.require_auth();
+        let pending = env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::PendingAdmin)
+            .ok_or(ShipmentError::NotFound)?;
+        if pending != new_admin {
+            return Err(ShipmentError::Unauthorized);
+        }
+        env.storage().instance().set(&common::ADMIN_KEY, &new_admin);
+        env.storage().instance().remove(&DataKey::PendingAdmin);
+        events::admin_changed(&env, &new_admin);
+        Ok(())
+    }
+
+    /// Cancel a pending admin transfer. Callable only by the current admin.
+    pub fn cancel_admin(env: Env, current_admin: Address) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
+        let admin = common::require_admin(&env, ShipmentError::NotInitialized)?;
+        admin.require_auth();
+        if admin != current_admin {
+            return Err(ShipmentError::Unauthorized);
+        }
+        if !env.storage().instance().has(&DataKey::PendingAdmin) {
+            return Err(ShipmentError::NotFound);
+        }
+        env.storage().instance().remove(&DataKey::PendingAdmin);
+        Ok(())
+    }
+
+    /// Admin-only: set the identity contract used to verify carriers on
+    /// [`accept_shipment`] (issue #2029). Pass `None` to disable the check.
+    pub fn set_identity_contract(
+        env: Env,
+        admin: Address,
+        identity_contract: Option<Address>,
+    ) -> Result<(), ShipmentError> {
         common::extend_instance_ttl(&env);
         admin.require_auth();
         if admin != storage::admin(&env)? {
             return Err(ShipmentError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Paused, &true);
+        match identity_contract {
+            Some(addr) => env
+                .storage()
+                .instance()
+                .set(&DataKey::IdentityContract, &addr),
+            None => env.storage().instance().remove(&DataKey::IdentityContract),
+        }
+        Ok(())
+    }
+
+    /// Returns the configured identity contract, if any.
+    pub fn get_identity_contract(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::IdentityContract)
+    }
+
+    /// Admin-only: configure escrow contract for funded-pickup checks (#2031).
+    pub fn set_escrow_contract(
+        env: Env,
+        admin: Address,
+        escrow_contract: Option<Address>,
+    ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
+        admin.require_auth();
+        if admin != storage::admin(&env)? {
+            return Err(ShipmentError::Unauthorized);
+        }
+        match escrow_contract {
+            Some(addr) => env
+                .storage()
+                .instance()
+                .set(&DataKey::EscrowContract, &addr),
+            None => env.storage().instance().remove(&DataKey::EscrowContract),
+        }
+        Ok(())
+    }
+
+    pub fn get_escrow_contract(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::EscrowContract)
+    }
+
+    /// Admin-only: configure reputation contract for completion reporting (#2030).
+    pub fn set_reputation_contract(
+        env: Env,
+        admin: Address,
+        reputation_contract: Option<Address>,
+    ) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
+        admin.require_auth();
+        if admin != storage::admin(&env)? {
+            return Err(ShipmentError::Unauthorized);
+        }
+        match reputation_contract {
+            Some(addr) => env
+                .storage()
+                .instance()
+                .set(&DataKey::ReputationContract, &addr),
+            None => env.storage().instance().remove(&DataKey::ReputationContract),
+        }
+        Ok(())
+    }
+
+    pub fn get_reputation_contract(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::ReputationContract)
+    }
+
+    /// Admin-only: pause all state-mutating entrypoints.
+    pub fn pause(env: Env, admin: Address) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
+        let current = common::require_admin(&env, ShipmentError::NotInitialized)?;
+        current.require_auth();
+        if current != admin {
+            return Err(ShipmentError::Unauthorized);
+        }
+        common::set_paused(&env, true);
+        events::paused(&env, &current);
         Ok(())
     }
 
     /// Admin-only: resume state-mutating entrypoints.
     pub fn unpause(env: Env, admin: Address) -> Result<(), ShipmentError> {
         common::extend_instance_ttl(&env);
-        admin.require_auth();
-        if admin != storage::admin(&env)? {
+        let current = common::require_admin(&env, ShipmentError::NotInitialized)?;
+        current.require_auth();
+        if current != admin {
             return Err(ShipmentError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Paused, &false);
+        common::set_paused(&env, false);
+        events::unpaused(&env, &current);
         Ok(())
     }
 
@@ -75,6 +199,7 @@ impl ShipmentContract {
         cargo_description: String,
         weight_kg: u32,
         price: i128,
+        expires_at: Option<u64>,
     ) -> Result<u64, ShipmentError> {
         common::extend_instance_ttl(&env);
         shipper::create(
@@ -85,6 +210,7 @@ impl ShipmentContract {
             cargo_description,
             weight_kg,
             price,
+            expires_at,
         )
     }
 
@@ -128,6 +254,12 @@ impl ShipmentContract {
     ) -> Result<(), ShipmentError> {
         common::extend_instance_ttl(&env);
         shipper::cancel(&env, shipper, shipment_id)
+    }
+
+    /// Expire a shipment after its `expires_at` has passed (issue #2032).
+    pub fn expire_shipment(env: Env, shipment_id: u64) -> Result<(), ShipmentError> {
+        common::extend_instance_ttl(&env);
+        shipper::expire(&env, shipment_id)
     }
 
     /// Carrier accepts an open shipment. See [`carrier::accept`].
@@ -214,12 +346,7 @@ impl ShipmentContract {
         offset: u32,
         limit: u32,
     ) -> Vec<u64> {
-        let list: Vec<u64> = env
-            .storage()
-            .persistent()
-            .get(&DataKey::ShipperList(shipper))
-            .unwrap_or_else(|| Vec::new(&env));
-        storage::paginate(&env, list, offset, limit)
+        storage::page_shipper(&env, &shipper, offset, limit)
     }
 
     pub fn get_shipments_by_carrier(
@@ -228,12 +355,7 @@ impl ShipmentContract {
         offset: u32,
         limit: u32,
     ) -> Vec<u64> {
-        let list: Vec<u64> = env
-            .storage()
-            .persistent()
-            .get(&DataKey::CarrierList(carrier))
-            .unwrap_or_else(|| Vec::new(&env));
-        storage::paginate(&env, list, offset, limit)
+        storage::page_carrier(&env, &carrier, offset, limit)
     }
 
     /// Paginated ids of shipments still in `Created`.
@@ -241,12 +363,7 @@ impl ShipmentContract {
     /// Appended on create and removed on accept/cancel, so a carrier can list
     /// open work without scanning every shipment id.
     pub fn get_open_shipments(env: Env, offset: u32, limit: u32) -> Vec<u64> {
-        let list: Vec<u64> = env
-            .storage()
-            .persistent()
-            .get(&DataKey::OpenList)
-            .unwrap_or_else(|| Vec::new(&env));
-        storage::paginate(&env, list, offset, limit)
+        storage::page_open(&env, offset, limit)
     }
 
     pub fn get_total_shipments(env: Env) -> u64 {
@@ -259,11 +376,7 @@ impl ShipmentContract {
     /// Admin-only: replace this contract's Wasm, keeping its address and storage.
     /// Allowed while paused so a fix can ship during an incident.
     pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), ShipmentError> {
-        env
-            .storage()
-            .instance()
-            .get::<_, Address>(&DataKey::Admin)
-            .ok_or(ShipmentError::NotInitialized)?.require_auth();
+        common::require_admin(&env, ShipmentError::NotInitialized)?.require_auth();
         common::extend_instance_ttl(&env);
         common::upgrade(&env, soroban_sdk::symbol_short!("shipment"), new_wasm_hash);
         Ok(())
@@ -271,11 +384,7 @@ impl ShipmentContract {
 
     /// Admin-only: migration hook to call once after `upgrade`.
     pub fn migrate(env: Env) -> Result<bool, ShipmentError> {
-        env
-            .storage()
-            .instance()
-            .get::<_, Address>(&DataKey::Admin)
-            .ok_or(ShipmentError::NotInitialized)?.require_auth();
+        common::require_admin(&env, ShipmentError::NotInitialized)?.require_auth();
         common::extend_instance_ttl(&env);
         Ok(common::migrate(&env))
     }

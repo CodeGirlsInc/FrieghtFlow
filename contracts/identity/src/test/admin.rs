@@ -13,7 +13,8 @@ fn test_admin_rotation_and_pause_gate() {
     let wallet = Address::generate(&ctx.env);
     let hash = BytesN::random(&ctx.env);
 
-    ctx.client.rotate_admin(&ctx.admin, &new_admin);
+    ctx.client.propose_admin(&ctx.admin, &new_admin);
+    ctx.client.accept_admin(&new_admin);
     ctx.client.pause(&new_admin);
 
     let result = ctx.client.try_register_identity(&hash, &wallet);
@@ -21,17 +22,47 @@ fn test_admin_rotation_and_pause_gate() {
 
     ctx.client.unpause(&new_admin);
     ctx.client.register_identity(&hash, &wallet);
-    assert!(ctx.client.verify_identity(&wallet));
+    assert!(ctx.client.is_registered(&wallet));
 }
 
+/// Issue #2023: two-step admin handover.
+
+/// The impostor is not the current admin, so proposing a new admin fails.
 #[test]
-fn test_rotate_admin_requires_current_admin() {
+fn test_propose_admin_requires_current_admin() {
     let ctx = setup();
     let impostor = Address::generate(&ctx.env);
     let new_admin = Address::generate(&ctx.env);
 
-    let result = ctx.client.try_rotate_admin(&impostor, &new_admin);
+    let result = ctx.client.try_propose_admin(&impostor, &new_admin);
     assert_eq!(result, Err(Ok(IdentityError::Unauthorized)));
+}
+
+/// Only the proposed new admin can accept the handover.
+#[test]
+fn test_accept_admin_requires_proposed_admin() {
+    let ctx = setup();
+    let new_admin = Address::generate(&ctx.env);
+    let impostor = Address::generate(&ctx.env);
+
+    ctx.client.propose_admin(&ctx.admin, &new_admin);
+
+    let result = ctx.client.try_accept_admin(&impostor);
+    assert_eq!(result, Err(Ok(IdentityError::Unauthorized)));
+
+    ctx.client.accept_admin(&new_admin);
+}
+
+#[test]
+fn test_cancel_admin_removes_pending_proposal() {
+    let ctx = setup();
+    let new_admin = Address::generate(&ctx.env);
+
+    ctx.client.propose_admin(&ctx.admin, &new_admin);
+    ctx.client.cancel_admin(&ctx.admin);
+
+    ctx.client.propose_admin(&ctx.admin, &new_admin);
+    ctx.client.accept_admin(&new_admin);
 }
 
 #[test]

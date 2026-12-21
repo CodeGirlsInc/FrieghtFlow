@@ -23,55 +23,105 @@ impl EscrowContract {
         token_contract: Address,
     ) -> Result<(), EscrowError> {
         admin.require_auth();
-        if env.storage().instance().has(&DataKey::Admin) {
+        if common::admin(&env).is_some() {
             return Err(EscrowError::AlreadyInitialized);
         }
-        env.storage().instance().set(&DataKey::Admin, &admin);
+        env.storage().instance().set(&common::ADMIN_KEY, &admin);
         // Default the treasury to the admin so existing deployments keep
         // paying fees to the same address until it is explicitly changed.
         env.storage().instance().set(&DataKey::Treasury, &admin);
-        env.storage().instance().set(&DataKey::Paused, &false);
+        common::set_paused(&env, false);
         env.storage()
             .instance()
             .set(&DataKey::TokenContract, &token_contract);
+        env.storage()
+            .instance()
+            .set(&DataKey::MaxFeeBps, &storage::DEFAULT_MAX_FEE_BPS);
         common::extend_instance_ttl(&env);
+        events::initialized(&env, &admin);
         Ok(())
     }
 
-    /// Transfer admin rights to a new address. Callable only by the current admin.
-    pub fn rotate_admin(
+    /// Propose a new admin. Callable only by the current admin, which starts a
+    /// two-step handover: the proposal is stored under `PendingAdmin` and only
+    /// takes effect once the new admin calls [`accept_admin`].
+    pub fn propose_admin(
         env: Env,
         current_admin: Address,
         new_admin: Address,
     ) -> Result<(), EscrowError> {
         common::extend_instance_ttl(&env);
-        current_admin.require_auth();
-        if current_admin != storage::admin(&env)? {
+        let admin = common::require_admin(&env, EscrowError::NotInitialized)?;
+        admin.require_auth();
+        if admin != current_admin {
             return Err(EscrowError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        if new_admin == current_admin {
+            return Err(EscrowError::InvalidParties);
+        }
+        env.storage().instance().set(&DataKey::PendingAdmin, &new_admin);
+        events::admin_proposed(&env, &new_admin);
+        Ok(())
+    }
+
+    /// Accept a pending admin transfer. Callable only by the proposed new
+    /// admin, which completes the two-step handover started by
+    /// [`propose_admin`].
+    pub fn accept_admin(env: Env, new_admin: Address) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
+        new_admin.require_auth();
+        let pending = env
+            .storage()
+            .instance()
+            .get::<_, Address>(&DataKey::PendingAdmin)
+            .ok_or(EscrowError::NotFound)?;
+        if pending != new_admin {
+            return Err(EscrowError::Unauthorized);
+        }
+        env.storage().instance().set(&common::ADMIN_KEY, &new_admin);
+        env.storage().instance().remove(&DataKey::PendingAdmin);
+        events::admin_changed(&env, &new_admin);
+        Ok(())
+    }
+
+    /// Cancel a pending admin transfer. Callable only by the current admin.
+    pub fn cancel_admin(env: Env, current_admin: Address) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
+        let admin = common::require_admin(&env, EscrowError::NotInitialized)?;
+        admin.require_auth();
+        if admin != current_admin {
+            return Err(EscrowError::Unauthorized);
+        }
+        if !env.storage().instance().has(&DataKey::PendingAdmin) {
+            return Err(EscrowError::NotFound);
+        }
+        env.storage().instance().remove(&DataKey::PendingAdmin);
         Ok(())
     }
 
     /// Admin-only: pause all state-mutating entrypoints.
     pub fn pause(env: Env, admin: Address) -> Result<(), EscrowError> {
         common::extend_instance_ttl(&env);
-        admin.require_auth();
-        if admin != storage::admin(&env)? {
+        let current = common::require_admin(&env, EscrowError::NotInitialized)?;
+        current.require_auth();
+        if current != admin {
             return Err(EscrowError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Paused, &true);
+        common::set_paused(&env, true);
+        events::paused(&env, &current);
         Ok(())
     }
 
     /// Admin-only: resume state-mutating entrypoints.
     pub fn unpause(env: Env, admin: Address) -> Result<(), EscrowError> {
         common::extend_instance_ttl(&env);
-        admin.require_auth();
-        if admin != storage::admin(&env)? {
+        let current = common::require_admin(&env, EscrowError::NotInitialized)?;
+        current.require_auth();
+        if current != admin {
             return Err(EscrowError::Unauthorized);
         }
-        env.storage().instance().set(&DataKey::Paused, &false);
+        common::set_paused(&env, false);
+        events::unpaused(&env, &current);
         Ok(())
     }
 
@@ -94,8 +144,8 @@ impl EscrowContract {
     /// [`storage::require_settlement_authority`].
     pub fn set_shipment_contract(env: Env, shipment_contract: Address) -> Result<(), EscrowError> {
         common::extend_instance_ttl(&env);
-        storage::admin(&env)?.require_auth();
-        storage::require_not_paused(&env)?;
+        common::require_admin(&env, EscrowError::NotInitialized)?.require_auth();
+        common::require_not_paused(&env, EscrowError::Paused)?;
         env.storage()
             .instance()
             .set(&DataKey::ShipmentContract, &shipment_contract);
@@ -114,8 +164,8 @@ impl EscrowContract {
     /// `set_shipment_contract` in this same crate.
     pub fn set_token_contract(env: Env, new_token: Address) -> Result<(), EscrowError> {
         common::extend_instance_ttl(&env);
-        storage::admin(&env)?.require_auth();
-        storage::require_not_paused(&env)?;
+        common::require_admin(&env, EscrowError::NotInitialized)?.require_auth();
+        common::require_not_paused(&env, EscrowError::Paused)?;
         if storage::total_locked(&env) > 0 {
             return Err(EscrowError::EscrowsOutstanding);
         }
@@ -132,8 +182,8 @@ impl EscrowContract {
     /// contract, and emits a `treasury` event recording the new address.
     pub fn set_treasury(env: Env, treasury: Address) -> Result<(), EscrowError> {
         common::extend_instance_ttl(&env);
-        storage::admin(&env)?.require_auth();
-        storage::require_not_paused(&env)?;
+        common::require_admin(&env, EscrowError::NotInitialized)?.require_auth();
+        common::require_not_paused(&env, EscrowError::Paused)?;
         env.storage().instance().set(&DataKey::Treasury, &treasury);
         events::treasury_set(&env, &treasury);
         Ok(())
@@ -142,6 +192,28 @@ impl EscrowContract {
     /// Read the address that receives cancellation fees.
     pub fn get_treasury(env: Env) -> Result<Address, EscrowError> {
         storage::treasury(&env)
+    }
+
+    /// Admin-only: set the maximum cancellation fee in basis points.
+    /// The hard ceiling is 2,500 bps (25%), matching the published backend
+    /// cancellation tiers.
+    pub fn set_max_fee_bps(env: Env, max_fee_bps: u32) -> Result<(), EscrowError> {
+        common::extend_instance_ttl(&env);
+        common::require_admin(&env, EscrowError::NotInitialized)?.require_auth();
+        common::require_not_paused(&env, EscrowError::Paused)?;
+        if max_fee_bps > storage::HARD_MAX_FEE_BPS {
+            return Err(EscrowError::FeeLimitTooHigh);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::MaxFeeBps, &max_fee_bps);
+        events::max_fee_set(&env, max_fee_bps);
+        Ok(())
+    }
+
+    /// Read the configured maximum cancellation fee in basis points.
+    pub fn get_max_fee_bps(env: Env) -> u32 {
+        storage::max_fee_bps(&env)
     }
 
     /// Shipper locks funds for a shipment. See [`funding::fund`].
@@ -214,24 +286,41 @@ impl EscrowContract {
     }
 
     /// The platform fee (in base units) retained the last time this escrow
-    /// was settled as a partial refund, or `0` if it has not been.
+    /// was settled as a partial refund.
     ///
-    /// Lets the backend's escrow reconciliation confirm that the fee it
-    /// recorded off-chain matches what the contract actually paid out.
-    pub fn get_settlement_fee(env: Env, shipment_id: u64) -> i128 {
-        storage::settlement_fee(&env, shipment_id)
+    /// Returns `EscrowError::EscrowNotFound` when the shipment id was never
+    /// funded, so the backend can tell a typo'd id from a real zero fee
+    /// (issue #2022).
+    pub fn get_settlement_fee(
+        env: Env,
+        shipment_id: u64,
+    ) -> Result<i128, EscrowError> {
+        if !env.storage().persistent().has(&DataKey::Escrow(shipment_id)) {
+            return Err(EscrowError::EscrowNotFound);
+        }
+        Ok(storage::settlement_fee(&env, shipment_id))
     }
 
-    /// The ledger timestamp at which this escrow's dispute was raised, or
-    /// `0` if it has never been disputed.
-    pub fn get_disputed_at(env: Env, shipment_id: u64) -> u64 {
-        storage::disputed_at(&env, shipment_id)
+    /// The ledger timestamp at which this escrow's dispute was raised.
+    ///
+    /// Returns `EscrowError::EscrowNotFound` when the shipment id was never
+    /// funded (issue #2022).
+    pub fn get_disputed_at(env: Env, shipment_id: u64) -> Result<u64, EscrowError> {
+        if !env.storage().persistent().has(&DataKey::Escrow(shipment_id)) {
+            return Err(EscrowError::EscrowNotFound);
+        }
+        Ok(storage::disputed_at(&env, shipment_id))
     }
 
-    /// Carrier amount from the last partial dispute settlement, or `0`.
-    /// The shipper's share is `get_escrow(id).amount - this value`.
-    pub fn get_dispute_split(env: Env, shipment_id: u64) -> i128 {
-        storage::dispute_split(&env, shipment_id)
+    /// Carrier amount from the last partial dispute settlement.
+    ///
+    /// Returns `EscrowError::EscrowNotFound` when the shipment id was never
+    /// funded (issue #2022).
+    pub fn get_dispute_split(env: Env, shipment_id: u64) -> Result<i128, EscrowError> {
+        if !env.storage().persistent().has(&DataKey::Escrow(shipment_id)) {
+            return Err(EscrowError::EscrowNotFound);
+        }
+        Ok(storage::dispute_split(&env, shipment_id))
     }
 
     /// Read the configured admin address.
@@ -241,7 +330,7 @@ impl EscrowContract {
     /// admin at startup, instead of discovering a mismatch on first real
     /// admin-gated call.
     pub fn get_admin(env: Env) -> Result<Address, EscrowError> {
-        storage::admin(&env)
+        common::admin(&env).ok_or(EscrowError::NotInitialized)
     }
 
     /// The **pooled** token balance of this contract, not the amount held for
@@ -264,7 +353,7 @@ impl EscrowContract {
     /// escrows to `to` (normally the configured treasury).
     pub fn sweep_excess(env: Env, to: Address) -> Result<i128, EscrowError> {
         common::extend_instance_ttl(&env);
-        storage::admin(&env)?.require_auth();
+        common::require_admin(&env, EscrowError::NotInitialized)?.require_auth();
 
         let contract = env.current_contract_address();
         let token = storage::token(&env)?;
@@ -281,7 +370,7 @@ impl EscrowContract {
     /// Admin-only: replace this contract's Wasm, keeping its address and storage.
     /// Allowed while paused so a fix can ship during an incident.
     pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), EscrowError> {
-        storage::admin(&env)?.require_auth();
+        common::require_admin(&env, EscrowError::NotInitialized)?.require_auth();
         common::extend_instance_ttl(&env);
         common::upgrade(&env, soroban_sdk::symbol_short!("escrow"), new_wasm_hash);
         Ok(())
@@ -289,7 +378,7 @@ impl EscrowContract {
 
     /// Admin-only: migration hook to call once after `upgrade`.
     pub fn migrate(env: Env) -> Result<bool, EscrowError> {
-        storage::admin(&env)?.require_auth();
+        common::require_admin(&env, EscrowError::NotInitialized)?.require_auth();
         common::extend_instance_ttl(&env);
         Ok(common::migrate(&env))
     }

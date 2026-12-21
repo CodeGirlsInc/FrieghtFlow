@@ -44,11 +44,7 @@ pub fn refund(env: &Env, shipment_id: u64) -> Result<(), EscrowError> {
 ///   `Disputed` escrow must be settled through [`resolve_dispute`], and an
 ///   already-settled one is a no-op error — so calling this twice can
 ///   never pay out twice.
-pub fn refund_with_fee(
-    env: &Env,
-    shipment_id: u64,
-    fee_amount: i128,
-) -> Result<(), EscrowError> {
+pub fn refund_with_fee(env: &Env, shipment_id: u64, fee_amount: i128) -> Result<(), EscrowError> {
     storage::require_settlement_authority(env)?;
 
     let mut record = storage::load(env, shipment_id)?;
@@ -58,6 +54,12 @@ pub fn refund_with_fee(
     }
     if fee_amount < 0 || fee_amount >= record.amount {
         return Err(EscrowError::InvalidAmount);
+    }
+    let max_fee_bps = storage::max_fee_bps(env) as i128;
+    let max_fee_amount =
+        (record.amount / 10_000) * max_fee_bps + ((record.amount % 10_000) * max_fee_bps) / 10_000;
+    if fee_amount > max_fee_amount {
+        return Err(EscrowError::FeeExceedsMaximum);
     }
 
     let refund_amount = record.amount - fee_amount;

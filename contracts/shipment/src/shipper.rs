@@ -1,11 +1,11 @@
 //! Transitions only the shipper may drive.
 
-use common::TTL_LEDGERS;
+use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
 use soroban_sdk::{Address, Env, String};
 
 use crate::errors::ShipmentError;
 use crate::types::{DataKey, Shipment, ShipmentStatus};
-use crate::{events, storage};
+use crate::{events, reputation, storage};
 
 /// Upper bound on `weight_kg`, in kilograms.
 pub const MAX_WEIGHT_KG: u32 = 1_000_000;
@@ -51,6 +51,7 @@ pub fn create(
     cargo_description: String,
     weight_kg: u32,
     price: i128,
+    expires_at: Option<u64>,
 ) -> Result<u64, ShipmentError> {
     shipper.require_auth();
     storage::require_not_paused(env)?;
@@ -78,6 +79,7 @@ pub fn create(
         status: ShipmentStatus::Created,
         created_at: now,
         updated_at: now,
+        expires_at,
     };
 
     env.storage()
@@ -85,12 +87,12 @@ pub fn create(
         .set(&DataKey::Shipment(id), &shipment);
     env.storage()
         .persistent()
-        .extend_ttl(&DataKey::Shipment(id), TTL_LEDGERS, TTL_LEDGERS);
+        .extend_ttl(&DataKey::Shipment(id), TTL_THRESHOLD, TTL_EXTEND_TO);
 
-    storage::append_to_list(env, DataKey::ShipperList(shipper), id);
+    storage::append_shipper(env, &shipper, id);
     // Make the new posting discoverable to carriers; it leaves this list on
     // accept or cancel.
-    storage::append_to_list(env, DataKey::OpenList, id);
+    storage::append_open(env, id);
 
     events::created(env, &shipment);
     Ok(id)
@@ -163,6 +165,14 @@ pub fn confirm_delivery(
     milestones.completed_at = now;
     storage::store_milestones(env, shipment_id, &milestones);
 
+    reputation::report(
+        env,
+        shipment_id,
+        &shipment.shipper,
+        shipment.carrier.as_ref(),
+        true,
+    );
+
     events::completed(env, &shipment);
     Ok(())
 }
@@ -198,7 +208,7 @@ pub fn cancel(env: &Env, shipper: Address, shipment_id: u64) -> Result<(), Shipm
 
     // A cancelled shipment is no longer open work, whether it was cancelled
     // from `Created` or (already-removed) `Accepted`.
-    storage::remove_from_list(env, DataKey::OpenList, shipment_id);
+    storage::remove_open(env, shipment_id);
 
     events::cancelled(env, &shipment);
     Ok(())
@@ -210,5 +220,36 @@ fn require_shipper(shipment: &Shipment, caller: &Address) -> Result<(), Shipment
     if shipment.shipper != *caller {
         return Err(ShipmentError::NotShipper);
     }
+    Ok(())
+}
+
+/// Expire a Created/Accepted shipment after its `expires_at` timestamp (issue #2032).
+pub fn expire(env: &Env, shipment_id: u64) -> Result<(), ShipmentError> {
+    storage::require_not_paused(env)?;
+
+    let mut shipment = storage::load(env, shipment_id)?;
+    if !matches!(
+        shipment.status,
+        ShipmentStatus::Created | ShipmentStatus::Accepted
+    ) {
+        return Err(ShipmentError::InvalidStatus);
+    }
+    let expires_at = shipment.expires_at.ok_or(ShipmentError::NotExpired)?;
+    let now = env.ledger().timestamp();
+    if now < expires_at {
+        return Err(ShipmentError::NotExpired);
+    }
+
+    let was_created = shipment.status == ShipmentStatus::Created;
+    if !was_created {
+        storage::unassign_carrier(env, &mut shipment);
+    } else {
+        storage::remove_open(env, shipment_id);
+    }
+    shipment.status = ShipmentStatus::Cancelled;
+    shipment.updated_at = now;
+    storage::save(env, &shipment);
+
+    events::expired(env, &shipment);
     Ok(())
 }

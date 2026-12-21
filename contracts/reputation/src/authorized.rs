@@ -10,7 +10,6 @@
 use soroban_sdk::{Address, Env};
 
 use crate::errors::ReputationError;
-use crate::storage;
 use crate::types::DataKey;
 
 /// Repoint `update_stats` at a new authorized caller.
@@ -19,8 +18,9 @@ use crate::types::DataKey;
 /// the previously authorized address is rejected by the very next
 /// `update_stats` call, because that check reads this key each time.
 pub fn set(env: &Env, admin: Address, new_contract: Address) -> Result<(), ReputationError> {
+    let stored_admin = common::require_admin(env, ReputationError::NotInitialized)?;
     admin.require_auth();
-    if admin != storage::admin(env)? {
+    if admin != stored_admin {
         return Err(ReputationError::Unauthorized);
     }
     env.storage()
