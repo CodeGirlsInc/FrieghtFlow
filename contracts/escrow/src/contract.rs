@@ -356,10 +356,12 @@ impl EscrowContract {
         common::require_admin(&env, EscrowError::NotInitialized)?.require_auth();
 
         let contract = env.current_contract_address();
-        let balance = storage::token(&env)?.balance(&contract);
-        let excess = balance.saturating_sub(storage::total_locked(&env));
+        let token = storage::token(&env)?;
+        let excess = token
+            .balance(&contract)
+            .saturating_sub(storage::total_locked(&env));
         if excess > 0 {
-            storage::token(&env)?.transfer(&contract, &to, &excess);
+            token.transfer(&contract, &to, &excess);
             events::excess_swept(&env, &to, excess);
         }
         Ok(excess)

@@ -90,6 +90,7 @@ pub fn max_fee_set(env: &Env, max_fee_bps: u32) {
         .publish((SUBJECT, symbol_short!("maxfee")), max_fee_bps);
 }
 
+/// `(escrow, swept, destination)` → the amount transferred from excess balance.
 pub fn excess_swept(env: &Env, to: &Address, amount: i128) {
     env.events()
         .publish((SUBJECT, symbol_short!("swept"), to.clone()), amount);

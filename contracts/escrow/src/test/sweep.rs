@@ -11,6 +11,7 @@ fn test_sweep_transfers_only_excess_and_emits_event() {
     ctx.token()
         .transfer(&ctx.shipper, &ctx.client.address, &excess);
     let treasury = Address::generate(&ctx.env);
+    ctx.client.set_treasury(&treasury);
 
     let swept = ctx.client.sweep_excess(&treasury);
     assert_eq!(swept, excess);
@@ -41,5 +42,21 @@ fn test_sweep_without_excess_does_not_transfer_locked_funds() {
     assert_eq!(ctx.client.sweep_excess(&recipient), 0);
     assert_eq!(ctx.token().balance(&recipient), 0);
     assert_eq!(ctx.token().balance(&ctx.client.address), AMOUNT);
+    assert_eq!(ctx.client.get_total_locked(), AMOUNT);
+}
+
+#[test]
+fn test_sweep_requires_admin_authorization() {
+    let ctx = setup(AMOUNT * 2);
+    ctx.fund();
+
+    let excess = AMOUNT / 2;
+    ctx.token()
+        .transfer(&ctx.shipper, &ctx.client.address, &excess);
+    let recipient = Address::generate(&ctx.env);
+
+    ctx.env.set_auths(&[]);
+    assert!(ctx.client.try_sweep_excess(&recipient).is_err());
+    assert_eq!(ctx.token().balance(&ctx.client.address), AMOUNT + excess);
     assert_eq!(ctx.client.get_total_locked(), AMOUNT);
 }

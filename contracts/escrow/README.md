@@ -37,7 +37,7 @@ initialisation.
 | `get_admin()` | Read-only | Admin address. |
 | `get_balance()` | Read-only | **Pooled** token balance of the contract (all live escrows plus dust/direct transfers), not one escrow's funds. |
 | `get_total_locked()` | Read-only | Sum of amounts in all `Funded`/`Disputed` escrows; `get_balance() >= get_total_locked()` is the reconciliation invariant. |
-| `sweep_excess(to)` | Admin | Transfers the unencumbered token balance (balance minus total locked) to `to`. |
+| `sweep_excess(to)` | Admin | Transfers only the balance above `get_total_locked()` to `to` and emits a `swept` event. |
 
 Statuses: `Pending` (declared, currently unused — see `types.rs`),
 `Funded`, `Released`, `Refunded`, `Disputed`.
