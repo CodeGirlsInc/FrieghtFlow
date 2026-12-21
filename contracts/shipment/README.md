@@ -14,7 +14,10 @@ contract and for the backend.
 | Entrypoint | Who may call | What it does |
 |---|---|---|
 | `initialize(admin)` | Anyone, once | Sets the admin and clears the paused flag. |
-| `rotate_admin(current_admin, new_admin)` | Current admin | Transfers the admin role. |
+| `propose_admin(current_admin, new_admin)` | Current admin | Starts a two-step admin handover. |
+| `accept_admin(new_admin)` | Proposed admin | Completes the handover; requires the new admin's signature. |
+| `cancel_admin(current_admin)` | Current admin | Withdraws a pending proposal. |
+| `set_identity_contract(admin, identity_contract)` / `get_identity_contract()` | Admin / read-only | Optional link. While set, `accept_shipment` requires `verify_identity(carrier)`. |
 | `pause(admin)` / `unpause(admin)` | Admin | Blocks / unblocks state mutation. |
 | `create_shipment(shipper, origin, destination, cargo_description, weight_kg, price)` | Shipper | Creates a `Created` shipment and returns its id. |
 | `update_shipment(...)` | Shipper | Edits terms while the shipment is still `Created`. |

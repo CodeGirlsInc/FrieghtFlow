@@ -13,7 +13,9 @@ any identity payload.
 | Entrypoint | Who may call | What it does |
 |---|---|---|
 | `initialize(admin)` | Anyone, once | Sets the admin and clears the paused flag. Fails with `AlreadyInitialized` on a second call. |
-| `rotate_admin(current_admin, new_admin)` | Current admin | Transfers the admin role. |
+| `propose_admin(current_admin, new_admin)` | Current admin | Starts a two-step admin handover. |
+| `accept_admin(new_admin)` | Proposed admin | Completes the handover; requires the new admin's signature. |
+| `cancel_admin(current_admin)` | Current admin | Withdraws a pending proposal. |
 | `pause(admin)` / `unpause(admin)` | Admin | Blocks / unblocks every state-mutating entrypoint. |
 | `register_identity(user_id_hash, wallet)` | The wallet itself | Creates the `wallet → hash` record and the reverse index entry. At most `MAX_WALLETS_PER_HASH` (64) wallets per hash. |
 | `update_identity(wallet, new_user_id_hash)` | The wallet itself | Re-points an existing record at a new hash without an unregistered window. |

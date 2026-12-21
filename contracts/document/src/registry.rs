@@ -1,7 +1,7 @@
 //! Registering a document against a shipment.
 
 use common::{TTL_EXTEND_TO, TTL_THRESHOLD};
-use soroban_sdk::{Address, Bytes, BytesN, Env, Vec};
+use soroban_sdk::{Address, Bytes, BytesN, Env};
 
 use crate::errors::DocumentError;
 use crate::shipment::{Shipment, ShipmentClient, ShipmentStatus};

@@ -6,23 +6,15 @@ use soroban_sdk::{Address, Env, Vec};
 use crate::errors::ShipmentError;
 use crate::types::{DataKey, Dispute, Milestones, Shipment};
 
+/// Reads the stored admin address (delegates to [`common::admin`]).
 pub fn admin(env: &Env) -> Result<Address, ShipmentError> {
-    env.storage()
-        .instance()
-        .get(&DataKey::Admin)
-        .ok_or(ShipmentError::NotInitialized)
+    common::require_admin(env, ShipmentError::NotInitialized)
 }
 
+/// Requires that the contract is not paused (delegates to
+/// [`common::require_not_paused`]).
 pub fn require_not_paused(env: &Env) -> Result<(), ShipmentError> {
-    if env
-        .storage()
-        .instance()
-        .get(&DataKey::Paused)
-        .unwrap_or(false)
-    {
-        return Err(ShipmentError::Paused);
-    }
-    Ok(())
+    common::require_not_paused(env, ShipmentError::Paused)
 }
 
 pub fn load(env: &Env, id: u64) -> Result<Shipment, ShipmentError> {
@@ -219,5 +211,3 @@ pub fn store_milestones(env: &Env, shipment_id: u64, milestones: &Milestones) {
     env.storage().persistent().set(&key, milestones);
     env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
-
-

@@ -43,7 +43,6 @@ impl Default for Milestones {
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
-    Admin,
     Counter,
     Shipment(u64),
     /// Legacy full-list key kept only for migration awareness; new writes use
@@ -55,11 +54,13 @@ pub enum DataKey {
     Dispute(u64),
     /// `shipment_id` → [`Milestones`], written on accept/pickup/delivery/confirm.
     Milestones(u64),
-    Paused,
     /// Optional address of the identity contract. When set, [`crate::carrier::accept`]
     /// requires `verify_identity(carrier)` to return true before a carrier may
     /// accept a shipment (issue #2029). Admin-set via [`crate::contract::set_identity_contract`].
     IdentityContract,
+    /// `Address` → the proposed new admin awaiting acceptance (two-step
+    /// handover, [`crate::contract::propose_admin`]/`accept_admin`).
+    PendingAdmin,
     /// Legacy full-list key kept only for migration awareness.
     OpenList,
     /// Paged index: number of shipment IDs for a shipper.

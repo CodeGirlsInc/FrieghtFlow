@@ -61,7 +61,6 @@ pub struct DocumentRecord {
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
-    Admin,
     /// Address of the shipment contract that `register_document` validates against.
     ShipmentContract,
     Counter,
@@ -69,7 +68,9 @@ pub enum DataKey {
     /// Legacy full-list key kept only for migration awareness; new writes use
     /// the paged count+item layout below (issue #2027, fresh deploy).
     ShipmentDocs(u64),
-    Paused,
+    /// `Address` → the proposed new admin awaiting acceptance (two-step
+    /// handover, [`crate::contract::propose_admin`]/`accept_admin`).
+    PendingAdmin,
     /// doc_id → id of the document that supersedes it.
     ///
     /// Kept under its own key rather than as a `DocumentRecord` field so the

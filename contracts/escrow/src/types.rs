@@ -39,9 +39,11 @@ pub struct EscrowRecord {
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
-    Admin,
     TokenContract,
     ShipmentContract,
+    /// `Address` → the proposed new admin awaiting acceptance (two-step
+    /// handover, [`crate::contract::propose_admin`]/`accept_admin`).
+    PendingAdmin,
     Escrow(u64), // shipment_id → EscrowRecord
     /// shipment_id → the fee (in base units) that was retained by the
     /// platform the last time this escrow was settled as a partial refund.

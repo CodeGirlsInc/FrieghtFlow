@@ -13,7 +13,15 @@
 
 pub mod shipment;
 
-use soroban_sdk::{symbol_short, BytesN, Env, Symbol, Vec};
+use soroban_sdk::{symbol_short, vec, Address, BytesN, Env, Symbol, TryFromVal, Val, Vec};
+
+/// Shared storage keys for admin and pause state. Every crate stores its
+/// admin address and pause flag under these same symbols, so the admin/pause
+/// policy lives in `common` once instead of being copied into five crates.
+/// Each contract has its own instance storage, so there is no
+/// cross-contract collision.
+pub const ADMIN_KEY: Symbol = symbol_short!("admin");
+pub const PAUSED_KEY: Symbol = symbol_short!("paused");
 
 /// Ledger-extended-ttl budget (~1 year at ~5s/ledger) applied to every
 /// persistent-storage key the contracts write.
@@ -98,4 +106,48 @@ pub fn migrate(env: &Env) -> bool {
     }
     env.storage().instance().set(&VERSION_KEY, &CONTRACT_VERSION);
     true
+}
+
+/// Instance keys used before the admin/pause state moved to [`ADMIN_KEY`] and
+/// [`PAUSED_KEY`]: the unit variants `DataKey::Admin` / `DataKey::Paused`, which
+/// `#[contracttype]` encodes as a one-element `Vec<Symbol>`.
+const LEGACY_ADMIN: Symbol = symbol_short!("Admin");
+const LEGACY_PAUSED: Symbol = symbol_short!("Paused");
+
+/// Reads `key`, falling back to the pre-#2025 location.
+///
+/// Without the fallback, upgrading a deployed contract in place would make it
+/// look uninitialized: `initialize` would succeed again for any caller, handing
+/// them the admin role, and a paused contract would silently resume.
+fn get_or_legacy<T: TryFromVal<Env, Val>>(env: &Env, key: &Symbol, legacy: Symbol) -> Option<T> {
+    let instance = env.storage().instance();
+    if let Some(value) = instance.get(key) {
+        return Some(value);
+    }
+    let legacy_key: Vec<Symbol> = vec![env, legacy];
+    instance.get(&legacy_key)
+}
+
+/// Reads the stored admin address, if one has been initialized.
+pub fn admin(env: &Env) -> Option<Address> {
+    get_or_legacy(env, &ADMIN_KEY, LEGACY_ADMIN)
+}
+
+/// Requires that an admin is set and returns it, otherwise returns `error`.
+/// The caller is responsible for `admin.require_auth()`.
+pub fn require_admin<E>(env: &Env, error: E) -> Result<Address, E> {
+    admin(env).ok_or(error)
+}
+
+/// Requires that the contract is not paused, otherwise returns `error`.
+pub fn require_not_paused<E>(env: &Env, error: E) -> Result<(), E> {
+    if get_or_legacy(env, &PAUSED_KEY, LEGACY_PAUSED).unwrap_or(false) {
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Writes the pause flag. Callers should pair this with an event emission.
+pub fn set_paused(env: &Env, paused: bool) {
+    env.storage().instance().set(&PAUSED_KEY, &paused);
 }
