@@ -8,7 +8,7 @@ use soroban_sdk::{contract, contractimpl, Address, Bytes, BytesN, Env, String, V
 
 use crate::errors::DocumentError;
 use crate::types::{DataKey, DocumentRecord, DocumentType, HashAlgorithm};
-use crate::{registry, storage, verification};
+use crate::{events, registry, storage, verification};
 
 #[contract]
 pub struct DocumentContract;

@@ -192,8 +192,8 @@ fn test_flag_document_rejects_oversized_reason() {
     ctx.client.verify_document(&ctx.admin, &id);
 
     // 1025-character reason string — one over the limit.
-    let oversized: std::string::String = "X".repeat(1025);
-    let reason = String::from_str(&ctx.env, &oversized);
+    let oversized_bytes = [b'X'; 1025];
+    let reason = String::from_str(&ctx.env, core::str::from_utf8(&oversized_bytes).unwrap());
     let result = ctx.client.try_flag_document(&ctx.admin, &id, &reason);
     assert_eq!(result, Err(Ok(crate::errors::DocumentError::FieldTooLong)));
 }
@@ -205,8 +205,26 @@ fn test_flag_document_accepts_reason_at_limit() {
     let (id, _) = ctx.register(&ctx.shipper, ctx.shipment_id);
     ctx.client.verify_document(&ctx.admin, &id);
 
-    let max_reason: std::string::String = "X".repeat(1024);
-    let reason = String::from_str(&ctx.env, &max_reason);
+    let max_bytes = [b'X'; 1024];
+    let reason = String::from_str(&ctx.env, core::str::from_utf8(&max_bytes).unwrap());
     // Must not return FieldTooLong.
     ctx.client.flag_document(&ctx.admin, &id, &reason);
+}
+
+#[test]
+fn test_verify_superseded_document_fails() {
+    let ctx = setup();
+    let (old_id, _) = ctx.register(&ctx.shipper, ctx.shipment_id);
+    let (new_id, _) = ctx.register(&ctx.shipper, ctx.shipment_id);
+
+    ctx.client
+        .supersede_document(&ctx.shipper, &old_id, &new_id);
+
+    let result = ctx.client.try_verify_document(&ctx.admin, &old_id);
+    assert_eq!(result, Err(Ok(DocumentError::AlreadySuperseded)));
+    assert!(!ctx.client.get_document(&old_id).is_verified);
+
+    // The replacement document itself can still be verified.
+    ctx.client.verify_document(&ctx.admin, &new_id);
+    assert!(ctx.client.get_document(&new_id).is_verified);
 }

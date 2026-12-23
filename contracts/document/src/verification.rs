@@ -3,7 +3,7 @@
 use soroban_sdk::{Address, BytesN, Env, String};
 
 use crate::errors::DocumentError;
-use crate::types::HashAlgorithm;
+use crate::types::{DataKey, HashAlgorithm};
 use crate::{events, storage};
 
 /// Maximum byte length for the `reason` parameter in `flag_document`.
@@ -28,6 +28,14 @@ pub fn verify(env: &Env, verifier: Address, doc_id: u64) -> Result<(), DocumentE
 
     if doc.is_verified {
         return Err(DocumentError::AlreadyVerified);
+    }
+
+    if env
+        .storage()
+        .persistent()
+        .has(&DataKey::SupersededBy(doc_id))
+    {
+        return Err(DocumentError::AlreadySuperseded);
     }
 
     doc.is_verified = true;

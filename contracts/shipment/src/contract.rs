@@ -9,7 +9,7 @@ use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, String, Vec};
 
 use crate::errors::ShipmentError;
 use crate::types::{DataKey, Dispute, Milestones, Shipment};
-use crate::{carrier, dispute, shipper, storage};
+use crate::{carrier, dispute, events, shipper, storage};
 
 #[contract]
 pub struct ShipmentContract;
